@@ -1,49 +1,55 @@
-<link rel="stylesheet" href="/plugins/addon/six_recommend/template/assets/referral.css?v=1.0.0">
-<section class="referral-program" data-referral="admin" aria-labelledby="referral-title">
-  <h1 id="referral-title">推介计划</h1>
-  <p role="status" data-status>正在加载…</p>
-  <div data-editor hidden>
-    <form data-confirmation>
-      <h2>确认期</h2>
-      <label>确认天数 <input name="freeze_days" type="number" min="30" max="365" required></label>
-      <button type="submit">保存确认期</button>
-    </form>
-    <form data-rule>
-      <h2>商品返佣规则</h2>
-      <label>商品 ID <input name="product_id" type="number" min="1" required></label>
-      <label>新购返佣比例 (%) <input name="ratio" type="number" min="0" max="100" required></label>
-      <label>新购最低付款金额 <input name="amount" inputmode="decimal" pattern="[0-9]+(\.[0-9]{1,2})?" required></label>
-      <label>续费返佣比例 (%) <input name="renew_ratio" type="number" min="0" max="100" required></label>
-      <label>续费最低付款金额 <input name="renew_amount" inputmode="decimal" pattern="[0-9]+(\.[0-9]{1,2})?" required></label>
-      <button type="submit">保存商品规则</button>
-    </form>
-    <form data-supplement>
-      <h2>原时返佣快照补证</h2>
-      <p>仅用于下方“缺少原生付款证据”或“缺少原时快照”的待核订单。先从付款时备份或日志取得完整返佣快照及推广归属、商品规则依据；当前配置不可代替原时资料。原生付款、履约、退款和金额不一致时仍待核。</p>
-      <label>原生订单 ID <input name="order_id" type="number" min="1" required></label>
-      <label>原时返佣快照 JSON <textarea name="snapshot" rows="8" required></textarea></label>
-      <label>原始凭据编号或路径 <input name="evidence_ref" minlength="10" maxlength="200" required></label>
-      <label>核对说明 <textarea name="note" rows="2" minlength="10" maxlength="500" required></textarea></label>
-      <button type="submit">核对并补证</button>
-    </form>
-  </div>
-  <h2>现行商品规则</h2>
-  <div class="referral-table"><table>
-    <thead><tr><th>商品 ID</th><th>新购比例 (%)</th><th>新购最低金额</th><th>续费比例 (%)</th><th>续费最低金额</th><th>操作</th></tr></thead>
-    <tbody data-rules></tbody>
-  </table></div>
-  <h2>佣金记录</h2>
-  <div class="referral-table"><table>
-    <thead><tr><th>订单</th><th>客户</th><th>推广者</th><th>商品</th><th>实付</th><th>佣金</th><th>退款</th><th>状态</th></tr></thead>
-    <tbody data-rewards></tbody>
-  </table></div>
-  <div class="referral-pagination"><button type="button" data-prev>上一页</button><span data-page></span><button type="button" data-next>下一页</button></div>
-  <h2>待核对或重试</h2>
-  <p>缺付款证据：核查原生交易行及余额流水。缺原时快照：从付款时备份或日志取得原始返佣资料；没有原始资料时维持待核，不按当前比例补佣。</p>
-  <div class="referral-table"><table>
-    <thead><tr><th>订单</th><th>状态</th><th>原因</th></tr></thead>
-    <tbody data-holds></tbody>
-  </table></div>
-  <div class="referral-pagination"><button type="button" data-hold-prev>上一页</button><span data-hold-page></span><button type="button" data-hold-next>下一页</button></div>
-</section>
-<script src="/plugins/addon/six_recommend/template/assets/referral.js?v=1.0.0"></script>
+<div id="content" class="six-recommend" v-cloak>
+  <com-config><t-card class="list-card-container">
+    <t-tabs v-model="tab">
+      <t-tab-panel value="rules" label="商品规则">
+        <div class="common-header top"><t-button v-if="canEdit" @click="editRule()">添加规则</t-button></div>
+        <t-table row-key="product_id" :data="rules" :columns="ruleColumns" :loading="loading" hover>
+          <template #op="{row}"><t-button v-if="canEdit" theme="default" variant="text" @click="editRule(row)">编辑</t-button></template>
+        </t-table>
+      </t-tab-panel>
+      <t-tab-panel value="rewards" label="佣金记录">
+        <t-table row-key="order_id" :data="rewards" :columns="rewardColumns" :loading="loading" hover>
+          <template #status="{row}">{{statusLabel(row.status)}}</template>
+        </t-table>
+        <div class="bottom-box"><com-pagination v-if="total" :page="page" :total="total" :limit="pageSize" :page-size-options="[pageSize]" @page-change="changePage"></com-pagination></div>
+      </t-tab-panel>
+      <t-tab-panel value="holds" label="待核对或重试">
+        <t-alert theme="warning" message="缺少原时资料时维持待核，不能按当前规则补佣。"></t-alert>
+        <t-table row-key="order_id" :data="holds" :columns="holdColumns" :loading="loading" hover>
+          <template #status="{row}">{{statusLabel(row.status)}}</template>
+          <template #reason="{row}">{{reasonLabel(row.reason)}}</template>
+        </t-table>
+        <div class="bottom-box"><com-pagination v-if="holdTotal" :page="holdPage" :total="holdTotal" :limit="pageSize" :page-size-options="[pageSize]" @page-change="changeHoldPage"></com-pagination></div>
+        <t-button v-if="canEdit" theme="default" @click="supplementVisible=true">原时快照补证</t-button>
+      </t-tab-panel>
+      <t-tab-panel value="settings" label="确认期">
+        <t-form v-if="canEdit" label-width="120px" @submit="saveConfirmation">
+          <t-form-item label="确认天数"><t-input-number v-model="freezeDays" @change="confirmationDirty=true" :disabled="saving" :min="30" :max="365"></t-input-number></t-form-item>
+          <t-form-item><t-button type="submit" :loading="saving">保存确认期</t-button></t-form-item>
+        </t-form>
+        <t-alert v-else theme="info" message="当前账号没有修改权限"></t-alert>
+      </t-tab-panel>
+    </t-tabs>
+  </t-card>
+  <t-dialog header="商品返佣规则" :visible.sync="ruleVisible" :footer="false" width="620px">
+    <t-form label-width="160px" @submit="saveRule">
+      <t-form-item label="商品 ID"><t-input v-model="rule.product_id" type="number"></t-input></t-form-item>
+      <t-form-item label="新购返佣比例 (%)"><t-input v-model="rule.ratio" type="number"></t-input></t-form-item>
+      <t-form-item label="新购最低付款金额"><t-input v-model="rule.amount"></t-input></t-form-item>
+      <t-form-item label="续费返佣比例 (%)"><t-input v-model="rule.renew_ratio" type="number"></t-input></t-form-item>
+      <t-form-item label="续费最低付款金额"><t-input v-model="rule.renew_amount"></t-input></t-form-item>
+      <t-form-item><t-button type="submit" :loading="saving">保存商品规则</t-button></t-form-item>
+    </t-form>
+  </t-dialog>
+  <t-dialog header="原时返佣快照补证" :visible.sync="supplementVisible" :footer="false" width="700px">
+    <t-alert theme="warning" message="仅用于缺少付款证据或原时快照的待核订单。请从付款时备份或日志取得原始资料。"></t-alert>
+    <t-form label-width="145px" @submit="saveSupplement">
+      <t-form-item label="原生订单 ID"><t-input v-model="supplement.order_id" type="number"></t-input></t-form-item>
+      <t-form-item label="原时快照 JSON"><t-textarea v-model="supplement.snapshot" :autosize="{minRows:6,maxRows:12}"></t-textarea></t-form-item>
+      <t-form-item label="原始凭据编号或路径"><t-input v-model="supplement.evidence_ref"></t-input></t-form-item>
+      <t-form-item label="核对说明"><t-textarea v-model="supplement.note"></t-textarea></t-form-item>
+      <t-form-item><t-button type="submit" :loading="saving">核对并补证</t-button></t-form-item>
+    </t-form>
+  </t-dialog></com-config>
+</div>
+<script src="/plugins/addon/six_recommend/template/admin/admin.js?v=1.0.0"></script>
