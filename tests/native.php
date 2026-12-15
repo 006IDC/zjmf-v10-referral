@@ -156,25 +156,10 @@ verified($result['status']===200,'native plugin install '.$result['msg']);
 $hooks = Db::name('plugin_hook')->where('plugin','SixRecommend')->column('name');
 sort($hooks);
 verified($hooks===['after_client_register','after_host_refund','after_order_create','after_order_refund','before_order_apply_credit',
-    'before_order_pay','clientarea_view_append','five_minute_cron','order_paid','recommend_renew_order_paid','six_referral_owner_at_payment'],'exact native hook roster');
-verified((int)Personal::setting('exclude_discounted')===0 && (int)Personal::setting('exclude_other_owner')===0,
-    'existing merchants keep prior stacking behavior');
-$stackPolicy=['binding_mode'=>'register','join_bonus_enabled'=>0,'join_bonus_amount'=>'0.00',
-    'withdraw_enabled'=>0,'withdraw_min'=>'0.00','withdraw_fee'=>'0.00','withdraw_fee_mode'=>'percent',
-    'exclude_discounted'=>1,'exclude_other_owner'=>1];
-Personal::saveFinancialPolicy($stackPolicy);
-$legacy=$stackPolicy;unset($legacy['exclude_discounted'],$legacy['exclude_other_owner']);
-Personal::saveFinancialPolicy($legacy);
-verified((int)Personal::setting('exclude_discounted')===1 && (int)Personal::setting('exclude_other_owner')===1,
-    'older settings requests preserve merchant stacking switches');
-try { Personal::saveFinancialPolicy(array_replace($stackPolicy,['exclude_discounted'=>2])); $invalid=false; }
-catch (\InvalidArgumentException $e) { $invalid=true; }
-verified($invalid,'invalid stacking switch rejected');
-$stackMethod=new \ReflectionMethod(Accounting::class,'excludedByStackingPolicy');
-verified($stackMethod->invoke(null,0,'new',[['amount'=>'-15.60']],['exclude_discounted'=>true])===true
-    && $stackMethod->invoke(null,0,'new',[['amount'=>'156.00']],['exclude_discounted'=>true])===false,
-    'discount exclusion uses paid order adjustments and leaves undiscounted orders eligible');
-Personal::saveFinancialPolicy(array_replace($stackPolicy,['exclude_discounted'=>0,'exclude_other_owner'=>0]));
+    'before_order_pay','clientarea_view_append','five_minute_cron','order_paid','recommend_renew_order_paid'],'exact native hook roster');
+verified(!array_key_exists('exclude_other_owner',Personal::paymentPolicy())
+    && !array_key_exists('exclude_discounted',Personal::paymentPolicy()),
+    'core payment policy has no external exclusions');
 verified((require WEB_ROOT.'plugins/addon/six_recommend/route.php')===1 && count(Route::getRuleList())===25,'official router registered every endpoint');
 
 $app->http->name('home');

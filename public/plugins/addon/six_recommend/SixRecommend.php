@@ -29,11 +29,13 @@ class SixRecommend extends \app\common\lib\Plugin
             $status = Db::name('plugin')->where('module','addon')->where('name','SixRecommend')
                 ->lock(true)->value('status');
             if ($status === null) return;
-            foreach (['clientarea_view_append','six_referral_owner_at_payment'] as $name) {
-                $hook = ['module'=>'addon','plugin'=>'SixRecommend','name'=>$name];
-                if (!Db::name('plugin_hook')->where($hook)->value('id')) {
-                    Db::name('plugin_hook')->insert($hook + ['status'=>(int)$status]);
-                }
+            // Remove only our retired listener. Keep historical ledger data intact.
+            \think\facade\Db::name('plugin_hook')->where([
+                'module'=>'addon', 'plugin'=>'SixRecommend', 'name'=>'six_referral_owner_at_payment',
+            ])->delete();
+            $hook = ['module'=>'addon','plugin'=>'SixRecommend','name'=>'clientarea_view_append'];
+            if (!Db::name('plugin_hook')->where($hook)->value('id')) {
+                Db::name('plugin_hook')->insert($hook + ['status'=>(int)$status]);
             }
         });
         return true;
@@ -43,11 +45,6 @@ class SixRecommend extends \app\common\lib\Plugin
     {
         // Retain the financial ledger and invitation identity for safe reinstallation.
         return true;
-    }
-
-    public function sixReferralOwnerAtPayment($event): bool
-    {
-        return Personal::hasOwnerAtPayment((int)($event['order_id']??0));
     }
 
     /** Append only static assets. Private data stays behind the authenticated API. */

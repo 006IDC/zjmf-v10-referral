@@ -6,19 +6,6 @@ use app\common\model\ClientModel;
 
 final class Personal
 {
-    // Only inspect V10's active add-ons and registered events. Never open another add-on's tables.
-    public static function salesAvailable(): bool
-    {
-        $peer = 'SixDistribution';
-        $event = 'six_sales_owner_at_payment';
-        $active = Db::name('plugin')->where('module', 'addon')->where('status', 1)
-            ->whereIn('name', [$peer, 'IdcsmartSale'])->column('name');
-        if (count($active) !== 1 || !in_array($peer, $active, true)) return false;
-        return (bool) Db::name('plugin_hook')->where([
-            'module' => 'addon', 'plugin' => $peer, 'name' => $event, 'status' => 1,
-        ])->value('id') && method_exists(get_plugin_class($peer, 'addon'), parse_name($event, 1));
-    }
-
     public static function enabled(): bool
     {
         return (bool)Db::name('plugin')->where('module','addon')->where('name','SixRecommend')
@@ -44,9 +31,7 @@ final class Personal
     public static function paymentPolicy(): array
     {
         $registered = Db::name('plugin')->where('module','addon')->where('name','SixRecommend')->lock(true)->find();
-        return ['enabled'=>$registered && (int)$registered['status']===1, 'freeze_days'=>max(30,(int)self::setting('freeze_days')),
-            'exclude_discounted'=>(int)self::setting('exclude_discounted')===1,
-            'exclude_other_owner'=>(int)self::setting('exclude_other_owner')===1];
+        return ['enabled'=>$registered && (int)$registered['status']===1, 'freeze_days'=>max(30,(int)self::setting('freeze_days'))];
     }
 
     public static function ownerForPayment(array $order, array $policy): int
@@ -60,14 +45,6 @@ final class Personal
         }
         $client = Db::name(Schema::name('promoter'))->where('id',(int)$owner)->value('client_id');
         return $client && Db::name('client')->where('id',(int)$client)->where('status',1)->count() ? (int)$owner : 0;
-    }
-
-    public static function hasOwnerAtPayment(int $orderId): bool
-    {
-        if ($orderId<1) return false;
-        $order=Db::name('order')->where('id',$orderId)->find();
-        return $order && in_array($order['status'],['Paid','Refunded'],true)
-            && (int)$order['pay_time']>0 && self::ownerForPayment($order,['enabled'=>self::enabled()])>0;
     }
 
     public static function join(int $clientId): array
@@ -211,10 +188,7 @@ final class Personal
     public static function saveFinancialPolicy(array $policy): array
     {
         if (!in_array($policy['binding_mode']??null,['register','first_paid'],true)) throw new \InvalidArgumentException('绑定时机无效');
-        foreach (['exclude_discounted','exclude_other_owner'] as $key) {
-            if (!array_key_exists($key,$policy)) $policy[$key]=(int)self::setting($key);
-        }
-        foreach (['join_bonus_enabled','withdraw_enabled','exclude_discounted','exclude_other_owner'] as $key) {
+        foreach (['join_bonus_enabled','withdraw_enabled'] as $key) {
             if (!in_array($policy[$key]??null,[0,1],true)) throw new \InvalidArgumentException('开关值无效');
         }
         if (!in_array($policy['withdraw_fee_mode']??null,['percent','fixed'],true)) throw new \InvalidArgumentException('手续费方式无效');
@@ -226,7 +200,10 @@ final class Personal
                 throw new \InvalidArgumentException('比例手续费不能超过 100%');
         }
         Db::transaction(static function () use ($policy) {
-            foreach ($policy as $key=>$value) self::setting($key,$value);
+            foreach (['binding_mode','join_bonus_enabled','join_bonus_amount','withdraw_enabled',
+                'withdraw_min','withdraw_fee','withdraw_fee_mode'] as $key) {
+                self::setting($key,$policy[$key]);
+            }
         });
         return $policy;
     }

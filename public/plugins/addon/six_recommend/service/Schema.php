@@ -95,8 +95,6 @@ final class Schema
             'official_hook_capture_after' => time(),
             'freeze_days' => 30,
             'binding_mode' => 'register',
-            'exclude_discounted' => 0,
-            'exclude_other_owner' => 0,
             'join_bonus_enabled' => 0,
             'join_bonus_amount' => '0.00',
             'withdraw_enabled' => 0,

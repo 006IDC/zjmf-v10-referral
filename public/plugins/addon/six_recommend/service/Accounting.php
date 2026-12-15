@@ -185,11 +185,6 @@ final class Accounting
                 || self::paymentHasRefund($order,$items)) {
                 return false;
             }
-            // Credit checkout prepares the reward before payment. Resolve optional
-            // owner/discount hooks only once the core confirms the paid order.
-            if (!empty($payload['rewards']) && self::excludedByStackingPolicy($orderId,$type,$items,Personal::paymentPolicy())) {
-                $payload=['rewards'=>[], 'excluded_by_stacking'=>true];
-            }
             Personal::bindPaidCandidate($order);
             $payloadJson = json_encode($payload,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);
             $now = time();
@@ -683,26 +678,6 @@ final class Accounting
             error_log('Recommend paid order '.$orderId.' failed: '.get_class($e));
             return false;
         }
-    }
-
-    private static function excludedByStackingPolicy(int $orderId,string $type,array $items,array $policy): bool
-    {
-        if (!empty($policy['exclude_discounted'])) {
-            foreach ($items as $item) {
-                if (Money::cents($item['amount'])<0) return true;
-            }
-            if ($type==='renew' && function_exists('hook')) {
-                foreach ((array)hook('six_grade_discount_at_payment',['order_id'=>$orderId]) as $result) {
-                    if ($result===true) return true;
-                }
-            }
-        }
-        if (!empty($policy['exclude_other_owner']) && function_exists('hook')) {
-            foreach ((array)hook('six_sales_owner_at_payment',['order_id'=>$orderId]) as $result) {
-                if ($result===true) return true;
-            }
-        }
-        return false;
     }
 
     public static function dailyCron()

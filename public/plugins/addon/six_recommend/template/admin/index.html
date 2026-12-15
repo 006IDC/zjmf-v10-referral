@@ -127,16 +127,9 @@
           <t-form-item label="默认站内跳转"><t-input v-model="defaultLandingPath" placeholder="/regist.htm"></t-input></t-form-item>
           <t-form-item><t-button type="submit" :loading="saving">保存链接配置</t-button></t-form-item>
         </t-form>
-        <t-form v-if="canEdit" label-width="202px" @submit="savePolicy">
+        <t-form v-if="canEdit" label-width="145px" @submit="savePolicy">
           <t-form-item label="邀请绑定时机"><t-select v-model="financialPolicy.binding_mode"><t-option value="register" label="注册时绑定"></t-option><t-option value="first_paid" label="首次有效付款后绑定"></t-option></t-select></t-form-item>
           <t-form-item><span>后续修改仅影响新注册用户，已绑定关系与待付款候选保持原规则。</span></t-form-item>
-          <t-form-item label="叠加规则"><span>付款时按整单判断，旧账不变。优惠包括账单中的负数减免和能识别的续费折扣。仅用余额付款不算优惠。</span></t-form-item>
-          <t-form-item label="优惠订单不计推介佣金"><t-switch class="six-exclude-discounted" v-model="financialPolicy.exclude_discounted"></t-switch></t-form-item>
-          <details v-if="salesAvailable" class="six-optional" style="margin:0 0 20px">
-            <summary style="cursor:pointer;color:#0052d9">可选联动 · 销售管理{{ financialPolicy.exclude_other_owner ? '（已勾选）' : '' }}</summary>
-            <t-form-item label="已有销售归属不计推介佣金" style="margin:14px 0 8px"><t-switch class="six-exclude-other-owner" v-model="financialPolicy.exclude_other_owner"></t-switch></t-form-item>
-            <t-form-item><span>按付款时的销售归属判断，即使销售未获提成也生效。双方都排除时，双归属订单两边都不计佣。停用销售管理后暂停此规则，重新启用后沿用原设置。</span></t-form-item>
-          </details>
           <t-form-item label="加入奖励存款"><t-switch v-model="financialPolicy.join_bonus_enabled"></t-switch></t-form-item>
           <t-form-item label="加入奖励金额"><t-input v-model="financialPolicy.join_bonus_amount" placeholder="0.00"></t-input></t-form-item>
           <t-form-item><span>仅新加入时发放一次，直接存入该客户的原生账户余额并记录流水。开启后可能被批量注册领取，请确认站点已有注册审核或风控。</span></t-form-item>

@@ -32,10 +32,9 @@ class AdminController extends \app\event\controller\PluginAdminBaseController
             $overview['can_review_renewal'] = self::allowed('reviewRenewal');
             $overview['can_manage_promoters'] = self::allowed('setPromoterRate');
             $overview['can_manage_withdrawals'] = self::allowed('withdrawReview');
-            foreach (['binding_mode','join_bonus_enabled','join_bonus_amount','withdraw_enabled','withdraw_min','withdraw_fee','withdraw_fee_mode','exclude_discounted','exclude_other_owner'] as $key) {
+            foreach (['binding_mode','join_bonus_enabled','join_bonus_amount','withdraw_enabled','withdraw_min','withdraw_fee','withdraw_fee_mode'] as $key) {
                 $overview[$key]=Personal::setting($key);
             }
-            $overview['sales_available'] = Personal::salesAvailable();
             $overview['link_days'] = (int)Personal::setting('link_days');
             $overview['default_landing_path'] = Personal::setting('default_landing_path') ?: '/regist.htm';
             return $overview;
@@ -181,12 +180,6 @@ class AdminController extends \app\event\controller\PluginAdminBaseController
                 $value=request()->param($field);
                 $policy[$field]=in_array($field,['join_bonus_enabled','withdraw_enabled'],true)
                     ? self::integer($value,0,1) : $value;
-            }
-            foreach (['exclude_discounted','exclude_other_owner'] as $field) {
-                if (array_key_exists($field,request()->param())
-                    && ($field !== 'exclude_other_owner' || Personal::salesAvailable())) {
-                    $policy[$field]=self::integer(request()->param($field),0,1);
-                }
             }
             return Personal::saveFinancialPolicy($policy);
         });
