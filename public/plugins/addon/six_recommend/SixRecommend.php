@@ -23,6 +23,17 @@ class SixRecommend extends \app\common\lib\Plugin
     public function upgrade()
     {
         Schema::install();
+        // V10 discovers public hooks at install time only. Serialize on our registry
+        // row. Never enable the addon or override an existing hook on upgrade.
+        Db::transaction(static function () {
+            $status = Db::name('plugin')->where('module','addon')->where('name','SixRecommend')
+                ->lock(true)->value('status');
+            if ($status === null) return;
+            $hook = ['module'=>'addon','plugin'=>'SixRecommend','name'=>'clientarea_view_append'];
+            if (!Db::name('plugin_hook')->where($hook)->value('id')) {
+                Db::name('plugin_hook')->insert($hook + ['status'=>(int)$status]);
+            }
+        });
         return true;
     }
 
@@ -30,6 +41,30 @@ class SixRecommend extends \app\common\lib\Plugin
     {
         // Retain the financial ledger and invitation identity for safe reinstallation.
         return true;
+    }
+
+    /** Append only static assets. Private data stays behind the authenticated API. */
+    public function clientareaViewAppend($event)
+    {
+        if (($event['page_type'] ?? '') !== 'home' || ($event['view_html'] ?? '') !== 'home'
+            || ($event['public_themes'] ?? '') !== 'pc/default') {
+            return [];
+        }
+        try {
+            if (!Personal::enabled()) return [];
+            $id = (int)Db::name('plugin')->where('module','addon')->where('name','SixRecommend')
+                ->where('status',1)->value('id');
+            if ($id <= 0) return [];
+            $root = '/plugins/addon/six_recommend/template/assets/home.';
+            $version = rawurlencode($this->info['version']);
+            return [
+                'head'=>'<link rel="stylesheet" href="'.$root.'css?v='.$version.'">',
+                'body'=>'<script defer src="'.$root.'js?v='.$version.'" data-six-home-id="'.$id.'"></script>',
+            ];
+        } catch (\Throwable $error) {
+            error_log('[SixRecommend] Homepage extension skipped: '.get_class($error));
+            return [];
+        }
     }
 
     public function afterClientRegister($event)

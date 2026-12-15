@@ -16,12 +16,29 @@ namespace think\facade {
             $query->table = $table;
             return $query;
         }
-        public function where($key, $value) { $this->filters[$key] = $value; return $this; }
+        public static $homeHook;
+        public static function transaction(callable $work) { return $work(); }
+        public function lock($lock) { return $this; }
+        public function where($key, $value = null) {
+            if (is_array($key)) $this->filters = $key + $this->filters;
+            else $this->filters[$key] = $value;
+            return $this;
+        }
+        public function insert($row) {
+            if ($this->table !== 'plugin_hook' || self::$homeHook !== null ||
+                $row !== ['module'=>'addon','plugin'=>'SixRecommend','name'=>'clientarea_view_append',
+                    'status'=>self::$registry['status']]) {
+                throw new \RuntimeException('Unexpected homepage hook migration');
+            }
+            self::$homeHook = $row;
+            return 1;
+        }
         public function value($field)
         {
             if ($this->table === 'plugin' && ($this->filters['name'] ?? '') === 'IdcsmartRecommend') {
                 return self::$official ? 9 : null;
             }
+            if ($this->table === 'plugin_hook' && $field === 'id') return self::$homeHook ? 1 : null;
             if ($field === 'version') throw new \RuntimeException('Current schema upgrade should not read old version numbers');
             if ($this->table !== 'plugin' || $this->filters['name'] !== self::$registry['name']) return null;
             return self::$registry[$field];
@@ -62,8 +79,9 @@ namespace {
         $expected = ['id' => 7, 'name' => 'SixRecommend', 'version' => $plugin->info['version'],
             'status' => $enabled, 'config' => json_encode($custom)];
         Db::$registry = $expected;
+        Db::$homeHook = null;
         for ($pass = 0; $pass < 2; $pass++) {
-            if ($plugin->upgrade() !== true || Db::$registry !== $expected) {
+            if ($plugin->upgrade() !== true || Db::$registry !== $expected || Db::$homeHook['status'] !== $enabled) {
                 throw new RuntimeException('Upgrade changed status or custom settings');
             }
         }

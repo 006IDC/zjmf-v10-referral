@@ -156,7 +156,7 @@ verified($result['status']===200,'native plugin install '.$result['msg']);
 $hooks = Db::name('plugin_hook')->where('plugin','SixRecommend')->column('name');
 sort($hooks);
 verified($hooks===['after_client_register','after_host_refund','after_order_create','after_order_refund','before_order_apply_credit',
-    'before_order_pay','five_minute_cron','order_paid','recommend_renew_order_paid'],'exact native hook roster');
+    'before_order_pay','clientarea_view_append','five_minute_cron','order_paid','recommend_renew_order_paid'],'exact native hook roster');
 verified((require WEB_ROOT.'plugins/addon/six_recommend/route.php')===1 && count(Route::getRuleList())===25,'official router registered every endpoint');
 
 $app->http->name('home');
@@ -165,7 +165,23 @@ $now = time();
 foreach ([101,102,103,104] as $id) {
     seed('client',['id'=>$id,'username'=>'Synthetic '.$id,'status'=>1,'create_time'=>$now,'credit'=>'100.00']);
 }
+$homeEvent = ['page_type'=>'home','view_html'=>'home','public_themes'=>'pc/default'];
+$assets = $plugin->clientareaViewAppend($homeEvent);
+verified(strpos($assets['body']??'','/template/assets/home.js?')!==false
+    && strpos($assets['head']??'','/template/assets/home.css?')!==false,
+    'default home uses the native append hook');
+foreach ([['page_type','clientarea_plugin'],['view_html','other'],['public_themes','pc/custom'],['public_themes','mobile/default']] as [$field,$value]) {
+    verified($plugin->clientareaViewAppend([$field=>$value]+$homeEvent)===[],'skip unrelated template '.$value);
+}
+verified(Personal::overview(101,1,true)===['joined'=>false],'reading the home card never enrolls the client');
+
 $first = Personal::join(101);
+$summary = Personal::overview(101,1,true);
+verified($summary['link']==='/referral-invite/'.$first['identify']
+    && !array_intersect(['invited','rewards','featured','withdraw_fee','credit_scope'],array_keys($summary)),
+    'home exposes only the current promoter summary');
+verified(strpos(json_encode($plugin->clientareaViewAppend($homeEvent)),$first['identify'])===false,
+    'no invitation token inside server rendered homepage');
 $second = Personal::join(104);
 verified(Personal::join(101)['identify']===$first['identify'],'joining twice returns the same invitation');
 $cookie = fixtureRequest();
@@ -300,6 +316,13 @@ verified(Money::cents(reward(201)['awards_amount'])===0
 $app->http->name('admin');
 fixtureRequest([],[],0,1);
 verified($native->status($pluginArgs+['status'=>0])['status']===200 && !Personal::enabled(),'native disable stops plugin service');
+verified($plugin->clientareaViewAppend($homeEvent)===[],'disabled plugin leaves the native homepage unchanged');
+$homeHook = ['plugin'=>'SixRecommend','module'=>'addon','name'=>'clientarea_view_append'];
+Db::name('plugin_hook')->where($homeHook)->delete();
+verified($plugin->upgrade() && $plugin->upgrade()
+    && Db::name('plugin_hook')->where($homeHook)->count()===1
+    && (int)Db::name('plugin_hook')->where($homeHook)->value('status')===0,
+    'old disabled installation gains one inactive home hook on repeat upgrade');
 verified(Db::name('plugin_hook')->where('plugin','SixRecommend')->where('status',1)->count()===0,'native disable stops all hooks');
 verified((new PluginModel())->uninstall($pluginArgs)['status']===200
     && !Db::name('plugin_hook')->where('plugin','SixRecommend')->count() && reward(201),'native uninstall removes hooks and preserves ledger');
@@ -308,12 +331,18 @@ verified((new PluginModel())->install($pluginArgs)['status']===400,'native insta
 Db::name('plugin')->where('name','IdcsmartRecommend')->update(['status'=>0]);
 verified((new PluginModel())->install($pluginArgs)['status']===200
     && (int)Personal::join(104)['id']===(int)$second['id'] && reward(201),'native reinstall resumes the same ledger');
+Db::name('plugin_hook')->where($homeHook)->delete();
+verified($plugin->upgrade() && $plugin->upgrade()
+    && Db::name('plugin_hook')->where($homeHook)->where('status',1)->count()===1
+    && $plugin->clientareaViewAppend($homeEvent)!==[] && reward(201),
+    'old active installation gains one working home hook without losing the ledger');
 $other = Db::name('plugin')->where('name','IdcsmartRecommend')->find();
 verified(Personal::enabled() && (new SixRecommend())->upgrade()
     && Db::name('plugin')->where('name','IdcsmartRecommend')->find()===$other,
     'disabled official provider stays untouched during install and upgrade');
 Db::name('plugin')->where('name','IdcsmartRecommend')->update(['status'=>1]);
-verified(!Personal::enabled(),'official provider takes precedence after reactivation');
+verified(!Personal::enabled() && $plugin->clientareaViewAppend($homeEvent)===[],
+    'official provider takes precedence after reactivation, including the homepage');
 Db::name('plugin')->where('name','IdcsmartRecommend')->update(['status'=>0]);
 
 

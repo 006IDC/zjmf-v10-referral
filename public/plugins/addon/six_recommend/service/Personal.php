@@ -254,7 +254,7 @@ final class Personal
             return ['freeze_days'=>(int)self::setting('freeze_days',$days)];
         });    }
 
-    public static function overview(int $clientId, int $page): array
+    public static function overview(int $clientId, int $page, bool $summary = false): array
     {
         $promoter = Db::name(Schema::name('promoter'))->where('client_id',$clientId)
             ->field('id,identify,withdrawable_amount,pending_amount')->find();
@@ -262,6 +262,14 @@ final class Personal
             return ['joined'=>false];
         }
         $invites = Db::name(Schema::name('invite'))->where('promoter_id',$promoter['id'])->count();
+        $days=(int)self::setting('link_days');
+        $issued=(int)Db::name(Schema::name('promoter_link'))->where('promoter_id',$promoter['id'])->value('issued_at');
+        $expires=$days>0 ? $issued+$days*86400 : 0;
+        $expired=$days>0 && (!$issued || time()>$expires);
+        $card = ['joined'=>true, 'link'=>$expired?'':'/referral-invite/'.$promoter['identify'],
+            'link_expired'=>$expired, 'expires_at'=>$expires, 'invites'=>$invites,
+            'available'=>$promoter['withdrawable_amount'], 'pending'=>$promoter['pending_amount']];
+        if ($summary) return $card;
         $size = 25;
         $rewards = static function () use ($promoter) {
             return Db::name(Schema::name())->where('promoter_id',$promoter['id']);
@@ -272,18 +280,12 @@ final class Personal
             ->field('client_id,registered_at')->order('registered_at','desc')->limit(20)->select()->toArray();
         $buyerCount=(int)Db::query('SELECT COUNT(DISTINCT client_id) AS c FROM '.Schema::table('reward').' WHERE promoter_id=?',
             [$promoter['id']])[0]['c'];
-        $days=(int)self::setting('link_days');
-        $issued=(int)Db::name(Schema::name('promoter_link'))->where('promoter_id',$promoter['id'])->value('issued_at');
-        $expires=$days>0 ? $issued+$days*86400 : 0;
-        $expired=$days>0 && (!$issued || time()>$expires);
         $featured=$expired ? [] : Catalog::featured();
         foreach ($featured as &$product) {
             $product['link']='/referral-invite/'.$promoter['identify'].'?product_id='.$product['product_id'];
         }
         unset($product);
-        return ['joined'=>true,'link'=>$expired?'':'/referral-invite/'.$promoter['identify'],
-            'link_expired'=>$expired,'expires_at'=>$expires,'credit_scope'=>'account-'.$clientId,'featured'=>$featured,'invites'=>$invites,
-            'available'=>$promoter['withdrawable_amount'],'pending'=>$promoter['pending_amount'],
+        return $card + ['credit_scope'=>'account-'.$clientId,'featured'=>$featured,
             'withdraw_enabled'=>(int)self::setting('withdraw_enabled')===1,
             'withdraw_min'=>self::setting('withdraw_min'), 'withdraw_fee'=>self::setting('withdraw_fee'),
             'withdraw_fee_mode'=>self::setting('withdraw_fee_mode'),

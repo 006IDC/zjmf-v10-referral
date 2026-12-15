@@ -21,6 +21,9 @@ class ReferralController extends \app\event\controller\PluginBaseController
     public function overview()
     {
         return $this->withClient(static function (int $clientId) {
+            if (request()->get('view') === 'home') {
+                return Personal::overview($clientId, 1, true) + ['currency'=>(string)configuration('currency_prefix')];
+            }
             $page = max(1,min(10000,(int)request()->param('page',1)));
             return Personal::overview($clientId, $page);
         });
