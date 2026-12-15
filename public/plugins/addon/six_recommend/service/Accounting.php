@@ -620,6 +620,10 @@ final class Accounting
                 $prepared=[];
                 foreach ($groups as $group) {
                     $product = Db::name('addon_six_recommend_public_product')->where('product_id', $group['product_id'])->lock(true)->find();
+                    if ($product && (int)Db::name(Schema::name('product_display'))->where('product_id',$group['product_id'])->value('enabled') === 0
+                        && Db::name(Schema::name('product_display'))->where('product_id',$group['product_id'])->count()) {
+                        continue;
+                    }
                     if (!$product) { continue; }
                     $minimum = $type === 'new' ? $product['amount'] : $product['renew_amount'];
                     $ratio = $type === 'new' ? $product['ratio'] : $product['renew_ratio'];
@@ -731,20 +735,41 @@ final class Accounting
     }
 
     /** Paid rewards and orders awaiting review have separate page numbers. */
-    public static function overview(int $page, int $holdPage): array
+    public static function overview(int $page, int $holdPage, array $filter = []): array
     {
         $size = 25;
-        $rewards = Db::name(Schema::name())->field('id,order_id,client_id,promoter_id,product_id,buy_amount,awards_amount,refund_amount,status,type')
+        $rewardQuery=static function () use ($filter) {
+            $query=Db::name(Schema::name());
+            foreach (['product_id','promoter_id'] as $field) {
+                if (!empty($filter[$field])) $query->where($field,(int)$filter[$field]);
+            }
+            if (!empty($filter['status'])) $query->where('status',$filter['status']);
+            if (!empty($filter['from'])) $query->where('create_time','>=',strtotime($filter['from'].' 00:00:00'));
+            if (!empty($filter['to'])) $query->where('create_time','<',strtotime($filter['to'].' 00:00:00')+86400);
+            return $query;
+        };
+        $rewardTotal=$rewardQuery()->count();
+        $page=min($page,max(1,(int)ceil($rewardTotal/$size)));
+        $rewards = $rewardQuery()->field('id,order_id,client_id,promoter_id,product_id,buy_amount,awards_amount,refund_amount,status,type,due_time')
             ->order('id','desc')->page($page,$size)->select()->toArray();
+        $awardTotal=$rewardQuery()->sum('awards_amount');
         $pending = static function () { return Db::name(Schema::name('paid_intent'))->whereIn('status',['Hold','Retry']); };
         $holdTotal = $pending()->count();
         $holdPage = min($holdPage, max(1, (int)ceil($holdTotal / $size)));
         $holds = $pending()->field('order_id,type,status,reason,update_time')
             ->order('order_id','desc')->page($holdPage,$size)->select()->toArray();
-        return ['freeze_days'=>(int)Personal::setting('freeze_days'),'page'=>$page,'total'=>Db::name(Schema::name())->count(),
-            'rules'=>Db::name(Schema::name('product'))->alias('p')
+        $rules=Db::name(Schema::name('product'))->alias('p')
                 ->leftJoin(Schema::name('settlement').' s','s.product_id=p.product_id')
-                ->field('p.*,s.mode AS settlement')->order('p.product_id')->select()->toArray(),'rewards'=>$rewards,'holds'=>$holds,
+                ->leftJoin(Schema::name('product_display').' d','d.product_id=p.product_id')
+                ->leftJoin('product v','v.id=p.product_id')
+                ->leftJoin('product_group g','g.id=v.product_group_id')
+                ->field('p.*,s.mode AS settlement,d.enabled,d.sort_order,d.landing_path,v.name AS product_name,g.name AS group_name')
+                ->order('d.sort_order','asc')->order('p.product_id')->select()->toArray();
+        foreach ($rules as &$rule) $rule['revision']=Catalog::revision($rule);
+        unset($rule);
+        return ['freeze_days'=>(int)Personal::setting('freeze_days'),'page'=>$page,'total'=>$rewardTotal,
+            'award_total'=>$awardTotal,'filter'=>$filter,
+            'rules'=>$rules,'rewards'=>$rewards,'holds'=>$holds,
             'hold_page'=>$holdPage,'hold_total'=>$holdTotal,'page_size'=>$size];
     }
 }

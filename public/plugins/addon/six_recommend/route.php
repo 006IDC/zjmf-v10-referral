@@ -21,7 +21,13 @@ Route::group('console/v1',static function () use ($register) {
 
 Route::group(DIR_ADMIN.'/v1',static function () use ($register) {
     $register('get','referral-program','admin',AdminController::class,'overview');
+    $register('get','referral-program/catalog','admin',AdminController::class,'catalog');
     $register('post','referral-program/rule','admin',AdminController::class,'saveRule');
+    $register('post','referral-program/rules','admin',AdminController::class,'batchAdd');
+    $register('post','referral-program/rule-status','admin',AdminController::class,'toggleRule');
+    $register('post','referral-program/rule-remove','admin',AdminController::class,'removeRule');
+    $register('post','referral-program/landing','admin',AdminController::class,'landing');
+    $register('post','referral-program/featured','admin',AdminController::class,'featured');
     $register('post','referral-program/confirmation','admin',AdminController::class,'saveConfirmation');
     $register('post','referral-program/renewal','admin',AdminController::class,'reviewRenewal');
     $register('post','referral-program/supplement','admin',AdminController::class,'supplement');

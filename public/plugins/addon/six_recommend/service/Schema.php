@@ -22,6 +22,8 @@ final class Schema
     public static function install(): void
     {
         $tables = [
+            'product_display' => 'product_id int unsigned PRIMARY KEY, enabled tinyint unsigned NOT NULL DEFAULT 1,
+                sort_order int unsigned NOT NULL DEFAULT 0, landing_path varchar(500) NOT NULL DEFAULT \'\'',
             'settlement' => 'product_id int unsigned PRIMARY KEY, mode varchar(16) NOT NULL',
             'renewal_proof' => 'order_id bigint unsigned PRIMARY KEY, digest char(64) NOT NULL,
                 actor_id int unsigned NOT NULL, evidence_ref varchar(200) NOT NULL, note text NOT NULL,

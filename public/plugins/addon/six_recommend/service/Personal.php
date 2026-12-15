@@ -109,10 +109,24 @@ final class Personal
         if (!in_array($row['settlement']??null,['once','daily'],true)) {
             throw new \InvalidArgumentException('请选择佣金结算方式');
         }
+        if (isset($row['landing_path']) && $row['landing_path']!=='') {
+            Catalog::safePath($row['landing_path']);
+        }
         $productId = $row['product_id'];
         Db::transaction(static function () use ($productId,$row) {
             if (!self::paymentPolicy()['enabled'] || !Db::name('product')->where('id',$productId)->find()) {
                 throw new \InvalidArgumentException('商品不存在或推介计划已停用');
+            }
+            if (array_key_exists('expected_revision',$row)) {
+                $current=Db::name(Schema::name('product'))->alias('p')
+                    ->leftJoin(Schema::name('settlement').' s','s.product_id=p.product_id')
+                    ->leftJoin(Schema::name('product_display').' d','d.product_id=p.product_id')
+                    ->where('p.product_id',$productId)
+                    ->field('p.*,s.mode AS settlement,d.enabled,d.sort_order,d.landing_path')->lock(true)->find();
+                $revision=$current ? Catalog::revision($current) : '';
+                if (!hash_equals($revision,(string)$row['expected_revision'])) {
+                    throw new \DomainException('商品规则已变化，请刷新后重新编辑');
+                }
             }
             Db::execute('INSERT INTO '.Schema::table('product').' (product_id,ratio,amount,renew_ratio,renew_amount)
                 VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE ratio=VALUES(ratio), amount=VALUES(amount),
@@ -120,6 +134,10 @@ final class Personal
                 [$productId,$row['ratio'],$row['amount'],$row['renew_ratio'],$row['renew_amount']]);
             Db::execute('INSERT INTO '.Schema::table('settlement').' (product_id,mode) VALUES (?,?)
                 ON DUPLICATE KEY UPDATE mode=VALUES(mode)',[$productId,$row['settlement']]);
+            if (!empty($row['landing_path'])) {
+                Db::execute('INSERT INTO '.Schema::table('product_display').' (product_id,enabled,sort_order,landing_path)
+                    VALUES (?,1,0,?) ON DUPLICATE KEY UPDATE landing_path=VALUES(landing_path)',[$productId,$row['landing_path']]);
+            }
         });
         return $row;    }
 
@@ -144,9 +162,19 @@ final class Personal
         $rewards = static function () use ($promoter) {
             return Db::name(Schema::name())->where('promoter_id',$promoter['id']);
         };
-        $items = $rewards()->field('id,order_id,product_id,buy_amount,awards_amount,refund_amount,status,type')
+        $items = $rewards()->field('id,order_id,product_id,buy_amount,awards_amount,refund_amount,status,type,due_time')
             ->order('id','desc')->page($page,$size)->select()->toArray();
-        return ['joined'=>true,'link'=>'/referral-invite/'.$promoter['identify'],'invites'=>$invites,
+        $invited=Db::name(Schema::name('invite'))->where('promoter_id',$promoter['id'])
+            ->field('client_id,registered_at')->order('registered_at','desc')->limit(20)->select()->toArray();
+        $buyerCount=(int)Db::query('SELECT COUNT(DISTINCT client_id) AS c FROM '.Schema::table('reward').' WHERE promoter_id=?',
+            [$promoter['id']])[0]['c'];
+        $featured=Catalog::featured();
+        foreach ($featured as &$product) {
+            $product['link']='/referral-invite/'.$promoter['identify'].'?product_id='.$product['product_id'];
+        }
+        unset($product);
+        return ['joined'=>true,'link'=>'/referral-invite/'.$promoter['identify'],'featured'=>$featured,'invites'=>$invites,
             'available'=>$promoter['withdrawable_amount'],'pending'=>$promoter['pending_amount'],
+            'invited'=>$invited,'buyer_count'=>$buyerCount,
             'rewards'=>$items,'page'=>$page,'page_size'=>$size,'total'=>$rewards()->count()];    }
 }

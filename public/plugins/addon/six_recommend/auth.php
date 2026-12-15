@@ -11,6 +11,11 @@ return [[
             'title'=>'auth_six_recommend_edit', 'url'=>'', 'description'=>'编辑商品返佣规则',
             'auth_rule'=>[
                 'addon\\six_recommend\\controller\\AdminController::saveRule',
+                'addon\\six_recommend\\controller\\AdminController::batchAdd',
+                'addon\\six_recommend\\controller\\AdminController::toggleRule',
+                'addon\\six_recommend\\controller\\AdminController::removeRule',
+                'addon\\six_recommend\\controller\\AdminController::landing',
+                'addon\\six_recommend\\controller\\AdminController::featured',
                 'addon\\six_recommend\\controller\\AdminController::saveConfirmation',
                 'addon\\six_recommend\\controller\\AdminController::supplement',
             ],

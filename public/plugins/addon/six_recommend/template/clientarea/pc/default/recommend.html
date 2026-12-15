@@ -6,11 +6,17 @@
   <div data-account hidden>
     <label>我的邀请链接 <input readonly data-link></label>
     <button type="button" data-copy>复制链接</button>
+    <h2>主打推广商品</h2>
+    <p>分享专属商品链接。新用户经链接注册后，符合规则的订单才会记录推介归属。</p>
+    <div data-featured></div>
     <dl class="referral-summary">
       <div><dt>已绑定邀请</dt><dd data-invites></dd></div>
+      <div><dt>受邀用户产生订单比例</dt><dd data-buyer-ratio></dd></div>
       <div><dt>待确认佣金</dt><dd data-pending></dd></div>
       <div><dt>可转入余额</dt><dd data-available></dd></div>
     </dl>
+    <h2>最近受邀用户</h2>
+    <div class="referral-table"><table><thead><tr><th>用户 ID</th><th>注册时间</th></tr></thead><tbody data-invited></tbody></table></div>
     <form data-transfer>
       <label>转入金额 <input name="amount" inputmode="decimal" pattern="[0-9]+(\.[0-9]{1,2})?" required></label>
       <button type="submit">将佣金转入账户余额</button>
@@ -18,7 +24,7 @@
     </form>
     <h2>佣金记录</h2>
     <div class="referral-table"><table>
-      <thead><tr><th>订单</th><th>商品</th><th>实付</th><th>佣金</th><th>退款</th><th>状态</th></tr></thead>
+      <thead><tr><th>订单</th><th>商品</th><th>实付</th><th>佣金</th><th>退款</th><th>状态</th><th>预计确认</th></tr></thead>
       <tbody data-rewards></tbody>
     </table></div>
     <div class="referral-pagination"><button type="button" data-prev>上一页</button><span data-page></span><button type="button" data-next>下一页</button></div>

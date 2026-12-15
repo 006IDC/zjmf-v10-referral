@@ -22,6 +22,9 @@ const context = {
   Axios: {
     get(url, options) {
       calls.push({ url, params: options.params });
+      if(url.endsWith('/catalog')) return Promise.resolve({ data: { status: 200, data: {
+        page: options.params.page, total: 1, page_size: 20, groups: [], products: [{id:7,name:'Test'}],
+      } } });
       return Promise.resolve({ data: { status: 200, data: {
         page: options.params.page, hold_page: options.params.hold_page, page_size: 25,
         total: 51, hold_total: 2, freeze_days: 60, can_edit: true,
@@ -40,19 +43,19 @@ const tick = () => new Promise(setImmediate);
   assert.equal(app.freezeDays, 60);
   app.changePage(2);
   await tick();
-  assert.equal(calls[1].params.page, 2);
+  assert.equal(calls.filter(c=>c.url==='/referral-program').at(-1).params.page, 2);
   app.changeHoldPage(2);
   await tick();
-  assert.equal(calls[2].params.hold_page, 2);
+  assert.equal(calls.filter(c=>c.url==='/referral-program').at(-1).params.hold_page, 2);
   app.editRule({ product_id: 7, ratio: 10, amount: '2.00', renew_ratio: 5, renew_amount: '1.00', settlement: 'daily' });
   app.saveRule({});
   await tick();
-  assert.equal(calls[3].url, '/referral-program/rule');
-  assert.equal(calls[3].values.product_id, 7);
+  const saveRule=calls.find(c=>c.url==='/referral-program/rule');
+  assert.equal(saveRule.values.product_id, 7);
   assert.equal(app.ruleVisible, false);
-  assert.equal(calls[3].values.settlement, 'daily');
+  assert.equal(saveRule.values.settlement, 'daily');
   app.editRule();
-  assert.throws(() => app.saveRule({}), /请选择佣金结算方式/);
+  assert.throws(() => app.saveRule({}), /请核对商品/);
   app.canEdit = false;
   app.canReviewRenewal = true;
   app.reviewRenewal({ order_id: 81 });
@@ -60,7 +63,7 @@ const tick = () => new Promise(setImmediate);
   Object.assign(app.renewal, {evidence_ref:'example-attachment-81',note:'checked renewal period 81'});
   app.saveRenewal({});
   await tick();
-  assert.equal(calls[5].url, '/referral-program/renewal');
-  assert.equal(calls[5].values.order_id, 81);
+  const renewal=calls.find(c=>c.url==='/referral-program/renewal');
+  assert.equal(renewal.values.order_id, 81);
   console.log('PASS native admin load, independent pagination, rule save');
 })().catch(error => { console.error(error); process.exitCode = 1; });

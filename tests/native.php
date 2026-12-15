@@ -4,6 +4,7 @@
  * disposable local MySQL/MariaDB database populated with its original install schema.
  */
 use addon\six_recommend\service\{Accounting,CreditTransfers,Money,Personal,Schema};
+use addon\six_recommend\service\Catalog;
 use addon\six_recommend\controller\AdminController;
 use addon\six_recommend\controller\clientarea\ReferralController;
 use addon\six_recommend\SixRecommend;
@@ -155,7 +156,7 @@ $hooks = Db::name('plugin_hook')->where('plugin','SixRecommend')->column('name')
 sort($hooks);
 verified($hooks===['after_client_register','after_host_refund','after_order_create','after_order_refund','before_order_apply_credit',
     'before_order_pay','five_minute_cron','order_paid','recommend_renew_order_paid'],'exact native hook roster');
-verified((require WEB_ROOT.'plugins/addon/six_recommend/route.php')===1 && count(Route::getRuleList())===9,'official router registered every endpoint');
+verified((require WEB_ROOT.'plugins/addon/six_recommend/route.php')===1 && count(Route::getRuleList())===15,'official router registered every endpoint');
 
 $app->http->name('home');
 $plugin = new SixRecommend();
@@ -396,8 +397,12 @@ $customer = new ReferralController($app);
 verified($customer->overview()->getData()['data']['total']===0,'another inviter cannot read those commission records');
 
 $app->http->name('admin');
+$revision=array_values(array_filter(Accounting::overview(1,1)['rules'],static function ($row) {
+    return (int)$row['product_id']===140;
+}))[0]['revision'];
 fixtureRequest([],['_plugin'=>'six_recommend','_controller'=>'admin','_action'=>'saveRule',
-    'product_id'=>'140','ratio'=>'17','amount'=>'5.00','renew_ratio'=>'8','renew_amount'=>'2.00','settlement'=>'daily'],0,1);
+    'product_id'=>'140','ratio'=>'17','amount'=>'5.00','renew_ratio'=>'8','renew_amount'=>'2.00','settlement'=>'daily',
+    'expected_revision'=>$revision],0,1);
 $admin = new AdminController($app);
 verified($admin->saveRule()->getData()['status']===200
     && (int)Db::name(Schema::name('product'))->where('product_id',140)->value('ratio')===17,
@@ -596,3 +601,26 @@ foreach ([1,2,3,999] as $requestedPage) {
         && (int)$data['holds'][0]['order_id']===900051-25*($holdPage-1),
         'native admin pending page '.$requestedPage.' is independent from commissions');
 }
+seed('product',['id'=>141,'name'=>'Synthetic featured A','product_group_id'=>1]);
+seed('product',['id'=>142,'name'=>'Synthetic featured B','product_group_id'=>1]);
+$catalog=Catalog::products('Synthetic featured',1,1);
+verified($catalog['total']===2 && count($catalog['products'])===2,'native product group and name search');
+Catalog::addMany([141,142],['ratio'=>0,'amount'=>'0.00','renew_ratio'=>4,'renew_amount'=>'0.00','settlement'=>'once']);
+verified((int)Db::name(Schema::name('product'))->where('product_id',141)->value('ratio')===0,'batch adds zero percent without losing it');
+try { Catalog::addMany([140,141],['ratio'=>99,'amount'=>'0.00','renew_ratio'=>99,'renew_amount'=>'0.00','settlement'=>'once']); }
+catch (\DomainException $error) {}
+verified((int)Db::name(Schema::name('product'))->where('product_id',140)->value('ratio')===17,
+    'batch rejects existing rules without overwriting');
+Catalog::landing(141,'/cart?product_id=141');
+Catalog::landing(142,'/cart?product_id=142');
+try { Catalog::safePath('//evil.example/path'); throw new RuntimeException('unsafe path accepted'); }
+catch (\InvalidArgumentException $error) {}
+Catalog::setFeatured([142,141]);
+verified(array_column(Catalog::featured(),'product_id')===[142,141]
+    && Catalog::landingFor(142)==='/cart?product_id=142','featured order and same-site landing');
+Catalog::setEnabled(142,false);
+verified(Catalog::landingFor(142)===null,'disabled product link no longer redirects to landing');
+$historic=Db::name(Schema::name())->count();
+Catalog::remove(141);
+verified(!Db::name(Schema::name('product'))->where('product_id',141)->count()
+    && Db::name(Schema::name())->count()===$historic,'rule removal preserves historical commissions');

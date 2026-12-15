@@ -1,7 +1,7 @@
 <?php
 namespace addon\six_recommend\controller;
 
-use addon\six_recommend\service\{Accounting,Money,Personal,RenewalProof};
+use addon\six_recommend\service\{Accounting,Catalog,Money,Personal,RenewalProof};
 use app\admin\model\AuthRuleModel;
 
 class AdminController extends \app\event\controller\PluginAdminBaseController
@@ -11,7 +11,23 @@ class AdminController extends \app\event\controller\PluginAdminBaseController
         return $this->withAdmin('overview',static function () {
             $page = max(1,min(10000,(int)request()->param('page',1)));
             $holdPage = max(1,min(10000,(int)request()->param('hold_page',1)));
-            $overview = Accounting::overview($page, $holdPage);
+            $filter=[
+                'product_id'=>self::integer(request()->param('product_id',0),0,2147483647),
+                'promoter_id'=>self::integer(request()->param('promoter_id',0),0,2147483647),
+                'status'=>(string)request()->param('status',''),
+                'from'=>(string)request()->param('from',''),
+                'to'=>(string)request()->param('to',''),
+            ];
+            if (!in_array($filter['status'],['','Pending','Active','Invalid','Frozen'],true)) {
+                throw new \InvalidArgumentException('佣金状态无效');
+            }
+            foreach (['from','to'] as $key) {
+                if ($filter[$key]!=='' && (!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$filter[$key])
+                    || date('Y-m-d',strtotime($filter[$key]))!==$filter[$key])) {
+                    throw new \InvalidArgumentException('日期格式无效');
+                }
+            }
+            $overview = Accounting::overview($page, $holdPage,$filter);
             $overview['can_edit'] = self::allowed('saveRule') && self::allowed('saveConfirmation');
             $overview['can_review_renewal'] = self::allowed('reviewRenewal');
             return $overview;
@@ -22,7 +38,24 @@ class AdminController extends \app\event\controller\PluginAdminBaseController
     {
         return $this->withAdmin('saveRule',static function () {
             $productId = self::integer(request()->param('product_id'),1,2147483647);
-            $row = ['product_id'=>$productId,'settlement'=>request()->param('settlement')];
+            $row=self::ruleFields()+['product_id'=>$productId];
+            $expected=request()->param('expected_revision');
+            if (!is_string($expected) || ($expected!=='' && !preg_match('/^[a-f0-9]{64}$/D',$expected))) {
+                throw new \InvalidArgumentException('请刷新商品规则后重试');
+            }
+            $row['expected_revision']=$expected;
+            $path=request()->param('landing_path');
+            if ($path!==null) {
+                if (!is_string($path)) throw new \InvalidArgumentException('落地页路径无效');
+                $row['landing_path']=$path;
+            }
+            return Personal::saveRule($row);
+        });
+    }
+
+    private static function ruleFields(): array
+    {
+            $row = ['settlement'=>request()->param('settlement')];
             foreach (['ratio','renew_ratio'] as $field) {
                 $row[$field] = self::integer(request()->param($field),0,100);
             }
@@ -33,7 +66,63 @@ class AdminController extends \app\event\controller\PluginAdminBaseController
                 }
                 $row[$field] = Money::fromCents(Money::cents($amount));
             }
-            return Personal::saveRule($row);
+            return $row;
+    }
+
+    public function catalog()
+    {
+        return $this->withAdmin('overview',static function () {
+            $keyword=trim((string)request()->param('keyword',''));
+            if (mb_strlen($keyword)>80) throw new \InvalidArgumentException('搜索词过长');
+            return Catalog::products($keyword,self::integer(request()->param('group_id',0),0,2147483647),
+                self::integer(request()->param('page',1),1,10000));
+        });
+    }
+
+    public function batchAdd()
+    {
+        return $this->withAdmin('saveRule',static function () {
+            $ids=request()->param('product_ids');
+            if (!is_array($ids) || !$ids || count($ids)>50) throw new \InvalidArgumentException('每次请选择 1 至 50 件商品');
+            return Catalog::addMany(array_map(static function ($value) {
+                return self::integer($value,1,2147483647);
+            },$ids),self::ruleFields());
+        });
+    }
+
+    public function toggleRule()
+    {
+        return $this->withAdmin('saveRule',static function () {
+            $enabled=request()->param('enabled');
+            if (!in_array($enabled,[0,1,'0','1'],true)) throw new \InvalidArgumentException('启停值无效');
+            return Catalog::setEnabled(self::integer(request()->param('product_id'),1,2147483647),(bool)$enabled);
+        });
+    }
+
+    public function removeRule()
+    {
+        return $this->withAdmin('saveRule',static function () {
+            return Catalog::remove(self::integer(request()->param('product_id'),1,2147483647));
+        });
+    }
+
+    public function landing()
+    {
+        return $this->withAdmin('saveRule',static function () {
+            $path=request()->param('landing_path');
+            if (!is_string($path)) throw new \InvalidArgumentException('落地页路径无效');
+            return Catalog::landing(self::integer(request()->param('product_id'),1,2147483647),$path);
+        });
+    }
+
+    public function featured()
+    {
+        return $this->withAdmin('saveRule',static function () {
+            $ids=request()->param('product_ids');
+            if (!is_array($ids) || count($ids)>20) throw new \InvalidArgumentException('主打商品最多 20 件');
+            return Catalog::setFeatured(array_map(static function ($value) {
+                return self::integer($value,1,2147483647);
+            },$ids));
         });
     }
 

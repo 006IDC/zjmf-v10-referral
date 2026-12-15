@@ -1,17 +1,68 @@
 <div id="content" class="six-recommend" v-cloak>
   <com-config><t-card class="list-card-container">
-    <t-tabs v-model="tab">
+    <t-tabs v-model="tab" @change="changeTab">
+      <t-tab-panel value="catalog" label="选择商品">
+        <div class="common-header top">
+          <t-select v-model="catalogGroup" placeholder="全部分类" clearable @change="loadCatalog(1)">
+            <t-option :value="0" label="全部分类"></t-option>
+            <t-option v-for="group in groups" :key="group.id" :value="group.id" :label="group.name+'（'+group.id+'）'"></t-option>
+          </t-select>
+          <t-input v-model="catalogKeyword" placeholder="搜索商品名称或 ID" @enter="loadCatalog(1)"></t-input>
+          <t-button theme="default" @click="loadCatalog(1)">搜索</t-button>
+          <t-button v-if="canEdit" :disabled="!selectedProducts.length" @click="openBatch">批量添加规则（{{selectedProducts.length}}）</t-button>
+        </div>
+        <t-table row-key="id" :data="catalogProducts" :columns="catalogColumns" :loading="catalogLoading" hover>
+          <template #select="{row}"><t-checkbox v-if="canEdit" :checked="selectedProducts.includes(row.id)" @change="toggleSelected(row.id)"></t-checkbox></template>
+          <template #hidden="{row}">{{Number(row.hidden)===1?'宿主已隐藏':'显示中'}}</template>
+          <template #op="{row}"><t-button v-if="canEdit" theme="default" variant="text" @click="editRule({product_id:row.id,product_name:row.name})">配置</t-button></template>
+        </t-table>
+        <div class="bottom-box"><com-pagination v-if="catalogTotal" :page="catalogPage" :total="catalogTotal" :limit="20" :page-size-options="[20]" @page-change="loadCatalog"></com-pagination></div>
+      </t-tab-panel>
       <t-tab-panel value="rules" label="商品规则">
         <t-alert v-if="rules.some(r => !r.settlement)" theme="warning" message="请逐项编辑未确认的商品规则，选择结算方式后再接收订单。"></t-alert>
-        <div class="common-header top"><t-button v-if="canEdit" @click="editRule()">添加规则</t-button></div>
-        <t-table row-key="product_id" :data="rules" :columns="ruleColumns" :loading="loading" hover>
+        <div class="common-header top"><t-button v-if="canEdit" @click="tab='catalog';loadCatalog(1)">添加规则</t-button></div>
+        <div style="overflow-x:auto"><t-table row-key="product_id" :data="rules" :columns="ruleColumns" :loading="loading" style="min-width:1450px" hover>
           <template #settlement="{row}">{{row.settlement==='daily'?'按日结算':row.settlement==='once'?'确认期后一次结算':'请编辑确认'}}</template>
-          <template #op="{row}"><t-button v-if="canEdit" theme="default" variant="text" @click="editRule(row)">编辑</t-button></template>
+          <template #enabled="{row}"><t-tag :theme="row.enabled===null || Number(row.enabled)===1?'success':'default'">{{row.enabled===null || Number(row.enabled)===1?'启用':'停用'}}</t-tag></template>
+          <template #op="{row}">
+            <t-button v-if="canEdit" theme="default" variant="text" @click="editRule(row)">编辑</t-button>
+            <t-button v-if="canEdit" theme="default" variant="text" @click="toggleRule(row)">{{row.enabled===null || Number(row.enabled)===1?'停用':'启用'}}</t-button>
+            <t-button v-if="canEdit" theme="danger" variant="text" @click="askRemove(row)">删除</t-button>
+          </template>
+        </t-table></div>
+      </t-tab-panel>
+      <t-tab-panel value="featured" label="主打推广商品">
+        <t-alert theme="info" message="先在商品规则中设置落地页，再按显示顺序选择主打商品。推广链接先记录邀请，再跳转到同站落地页。"></t-alert>
+        <t-table row-key="product_id" :data="featuredRows" :columns="featuredColumns" hover>
+          <template #op="{row}">
+            <t-button v-if="canEdit" theme="default" variant="text" @click="moveFeatured(row,-1)">上移</t-button>
+            <t-button v-if="canEdit" theme="default" variant="text" @click="moveFeatured(row,1)">下移</t-button>
+            <t-button v-if="canEdit" theme="danger" variant="text" @click="removeFeatured(row)">移出</t-button>
+          </template>
         </t-table>
+        <t-select v-if="canEdit" v-model="featuredChoice" placeholder="选择已配置落地页的商品" clearable>
+          <t-option v-for="row in eligibleFeatured" :key="row.product_id" :value="row.product_id" :label="row.product_name+'（'+row.product_id+'）'"></t-option>
+        </t-select>
+        <t-button v-if="canEdit" :disabled="!featuredChoice" @click="addFeatured">添加主打商品</t-button>
       </t-tab-panel>
       <t-tab-panel value="rewards" label="佣金记录">
+        <div class="common-header top">
+          <t-input v-model="filters.product_id" placeholder="商品 ID"></t-input>
+          <t-input v-model="filters.promoter_id" placeholder="推广者 ID"></t-input>
+          <t-select v-model="filters.status" placeholder="全部状态" clearable>
+            <t-option value="" label="全部状态"></t-option><t-option value="Pending" label="待确认"></t-option>
+            <t-option value="Active" label="已确认"></t-option><t-option value="Invalid" label="已失效"></t-option>
+            <t-option value="Frozen" label="已冻结"></t-option>
+          </t-select>
+          <t-date-picker v-model="filters.from" placeholder="开始日期"></t-date-picker>
+          <t-date-picker v-model="filters.to" placeholder="结束日期"></t-date-picker>
+          <t-button @click="applyFilters">筛选</t-button>
+          <t-button theme="default" @click="clearFilters">清空</t-button>
+        </div>
+        <p>筛选结果 {{total}} 条，当前佣金合计 {{awardTotal}} 元。</p>
         <t-table row-key="order_id" :data="rewards" :columns="rewardColumns" :loading="loading" hover>
           <template #status="{row}">{{statusLabel(row.status)}}</template>
+          <template #due_time="{row}">{{countdown(row)}}</template>
         </t-table>
         <div class="bottom-box"><com-pagination v-if="total" :page="page" :total="total" :limit="pageSize" :page-size-options="[pageSize]" @page-change="changePage"></com-pagination></div>
       </t-tab-panel>
@@ -46,13 +97,28 @@
         </t-select>
       </t-form-item>
       <t-form-item label="结算说明" v-if="rule.settlement==='daily'"><span>按服务期逐日确认，不使用一次结算确认期。</span></t-form-item>
-      <t-form-item label="商品 ID"><t-input v-model="rule.product_id" type="number"></t-input></t-form-item>
+      <t-form-item label="商品"><t-input :value="rule.product_name ? rule.product_name+'（'+rule.product_id+'）' : String(rule.product_id)" readonly></t-input></t-form-item>
       <t-form-item label="新购返佣比例 (%)"><t-input v-model="rule.ratio" type="number"></t-input></t-form-item>
       <t-form-item label="新购最低付款金额"><t-input v-model="rule.amount"></t-input></t-form-item>
       <t-form-item label="续费返佣比例 (%)"><t-input v-model="rule.renew_ratio" type="number"></t-input></t-form-item>
       <t-form-item label="续费最低付款金额"><t-input v-model="rule.renew_amount"></t-input></t-form-item>
+      <t-form-item label="站内落地页路径"><t-input v-model="rule.landing_path" placeholder="/product/123 或 /cart?product_id=123"></t-input></t-form-item>
       <t-form-item><t-button type="submit" :loading="saving">保存商品规则</t-button></t-form-item>
     </t-form>
+  </t-dialog>
+  <t-dialog header="批量添加返佣规则" :visible.sync="batchVisible" :footer="false" width="620px">
+    <t-alert theme="info" :message="'将为 '+selectedProducts.length+' 件尚无规则的商品添加相同返佣配置。已有规则会拒绝整批操作，不会覆盖。'"></t-alert>
+    <t-form label-width="160px" @submit="saveBatch">
+      <t-form-item label="佣金结算方式"><t-select v-model="batch.settlement"><t-option value="once" label="确认期后一次结算"></t-option><t-option value="daily" label="按服务期逐日结算"></t-option></t-select></t-form-item>
+      <t-form-item label="新购返佣比例 (%)"><t-input v-model="batch.ratio" type="number"></t-input></t-form-item>
+      <t-form-item label="新购最低付款金额"><t-input v-model="batch.amount"></t-input></t-form-item>
+      <t-form-item label="续费返佣比例 (%)"><t-input v-model="batch.renew_ratio" type="number"></t-input></t-form-item>
+      <t-form-item label="续费最低付款金额"><t-input v-model="batch.renew_amount"></t-input></t-form-item>
+      <t-form-item><t-button type="submit" :loading="saving">确认批量添加</t-button></t-form-item>
+    </t-form>
+  </t-dialog>
+  <t-dialog header="删除商品规则" :visible.sync="removeVisible" @confirm="removeRule" @cancel="removeVisible=false">
+    <p>将停止商品 {{removeTarget && removeTarget.product_name}} 的后续返佣。已有订单佣金和付款时快照仍保留。</p>
   </t-dialog>
   <t-dialog header="核对续费履约" :visible.sync="renewalVisible" :footer="false" width="580px">
     <t-alert theme="warning" :message="'订单 '+renewal.order_id+'。请先核实本单每个实例均已完成续期。确认后将复核付款和退款，符合条件即可入账。'"></t-alert>

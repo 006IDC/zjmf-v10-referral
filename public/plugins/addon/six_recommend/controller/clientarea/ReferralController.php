@@ -1,7 +1,7 @@
 <?php
 namespace addon\six_recommend\controller\clientarea;
 
-use addon\six_recommend\service\{CreditTransfers,Personal};
+use addon\six_recommend\service\{Catalog,CreditTransfers,Personal};
 
 class ReferralController extends \app\event\controller\PluginBaseController
 {
@@ -10,7 +10,9 @@ class ReferralController extends \app\event\controller\PluginBaseController
         if (Personal::enabled()) {
             Personal::remember((string)$this->request->route('code'));
         }
-        return redirect('/regist.htm',302);
+        $productId=(int)$this->request->param('product_id',0);
+        $landing=$productId>0 && Personal::enabled() ? Catalog::landingFor($productId) : null;
+        return redirect($landing ?: '/regist.htm',302);
     }
 
     public function overview()

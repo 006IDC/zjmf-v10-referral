@@ -45,7 +45,14 @@
         for (const field of fields) {
           const value = entry[field];
           line.insertCell().textContent = field === 'status' ? statusLabels[value] || value
-            : field === 'reason' ? reasons[value] || value : value;
+            : field === 'reason' ? reasons[value] || value
+              : field === 'registered_at' ? new Date(Number(value) * 1000).toLocaleString('zh-CN')
+                : field === 'due_time' ? (entry.status === 'Pending' && Number(value)>0
+                  ? (Number(value)>Date.now()/1000
+                    ? '约 ' + Math.ceil((Number(value)-Date.now()/1000)/86400) + ' 天'
+                    : '待系统确认')
+                  : '—')
+                : value;
         }
         if (edit) {
           const button = document.createElement('button');
@@ -107,6 +114,32 @@
         select('account').hidden = !data.joined;
         if (!data.joined) return;
         select('link').value = new URL(data.link, window.location.origin).href;
+        const featured = select('featured');
+        if (featured) {
+          featured.replaceChildren();
+          for (const product of data.featured || []) {
+            const line = document.createElement('p');
+            const title = document.createElement('strong');
+            title.textContent = product.name + '（' + product.product_id + '） ';
+            const input = document.createElement('input');
+            input.readOnly = true;
+            input.value = new URL(product.link, window.location.origin).href;
+            const copy = document.createElement('button');
+            copy.type = 'button';
+            copy.textContent = '复制专属链接';
+            copy.addEventListener('click', async () => {
+              input.select();
+              try {
+                if (typeof navigator.clipboard?.writeText !== 'function') throw new Error('no clipboard');
+                await navigator.clipboard.writeText(input.value);
+                status.textContent = '已复制商品推广链接';
+              } catch (_) { status.textContent = '无法自动复制，请手动复制已选中的链接'; }
+            });
+            line.append(title,input,copy);
+            featured.append(line);
+          }
+          if (!(data.featured || []).length) featured.textContent = '暂无可推广的主打商品';
+        }
         if (!transferStore) {
           transferStore = 'referral-credit:' + data.link;
           try {
@@ -119,7 +152,9 @@
         }
         const values = { invites: data.invites, pending: data.pending, available: data.available };
         for (const key of Object.keys(values)) select(key).textContent = values[key];
-        rows('rewards', data.rewards, ['order_id', 'product_id', 'buy_amount', 'awards_amount', 'refund_amount', 'status']);
+        select('buyer-ratio').textContent = data.invites ? ((Number(data.buyer_count)||0)/Number(data.invites)*100).toFixed(1)+'%' : '暂无受邀用户';
+        rows('invited', data.invited || [], ['client_id','registered_at']);
+        rows('rewards', data.rewards, ['order_id', 'product_id', 'buy_amount', 'awards_amount', 'refund_amount', 'status','due_time']);
       }
       pagination(data);
     }
