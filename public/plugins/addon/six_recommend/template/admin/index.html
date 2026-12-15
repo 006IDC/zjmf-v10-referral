@@ -2,19 +2,21 @@
   <com-config><t-card class="list-card-container">
     <t-tabs v-model="tab" @change="changeTab">
       <t-tab-panel value="catalog" label="选择商品">
-        <div class="common-header top">
-          <t-select v-model="catalogGroup" placeholder="全部分类" clearable @change="loadCatalog(1)">
+        <div class="common-header top" style="gap:12px;justify-content:flex-start;flex-wrap:wrap;margin:16px 0">
+          <t-select style="width:210px" v-model="catalogGroup" placeholder="全部分类" clearable @change="loadCatalog(1)">
             <t-option :value="0" label="全部分类"></t-option>
             <t-option v-for="group in groups" :key="group.id" :value="group.id" :label="group.name+'（'+group.id+'）'"></t-option>
           </t-select>
-          <t-input v-model="catalogKeyword" placeholder="搜索商品名称或 ID" @enter="loadCatalog(1)"></t-input>
+          <t-input style="width:260px" clearable @clear="catalogKeyword='';loadCatalog(1)" v-model="catalogKeyword" placeholder="搜索商品名称或 ID" @enter="loadCatalog(1)"></t-input>
           <t-button theme="default" @click="loadCatalog(1)">搜索</t-button>
-          <t-button v-if="canEdit" :disabled="!selectedProducts.length" @click="openBatch">批量添加规则（{{selectedProducts.length}}）</t-button>
+          <t-button v-if="selectedProducts.length" theme="default" variant="text" @click="selectedProducts=[]">清空选择</t-button>
+          <t-button v-if="canEdit" style="margin-left:auto" :disabled="!selectedProducts.length" @click="openBatch">批量添加规则（{{selectedProducts.length}}）</t-button>
         </div>
         <t-table row-key="id" :data="catalogProducts" :columns="catalogColumns" :loading="catalogLoading" hover>
-          <template #select="{row}"><t-checkbox v-if="canEdit" :checked="selectedProducts.includes(row.id)" @change="toggleSelected(row.id)"></t-checkbox></template>
-          <template #hidden="{row}">{{Number(row.hidden)===1?'宿主已隐藏':'显示中'}}</template>
-          <template #op="{row}"><t-button v-if="canEdit" theme="default" variant="text" @click="editRule({product_id:row.id,product_name:row.name})">配置</t-button></template>
+          <template #select="{row}"><t-checkbox v-if="canEdit" :disabled="!!ruleFor(row.id) || !!Number(row.hidden)" :checked="selectedProducts.includes(row.id)" @change="toggleSelected(row.id)"></t-checkbox></template>
+          <template #hidden="{row}"><t-tag variant="light" :theme="Number(row.hidden)?'default':'success'">{{Number(row.hidden)?'已隐藏':'显示中'}}</t-tag></template>
+          <template #rule_info="{row}"><span v-if="ruleFor(row.id)">{{Number(ruleFor(row.id).enabled)===0 && ruleFor(row.id).enabled!==null?'已停用':('新购 '+ruleFor(row.id).ratio+'% · 续费 '+ruleFor(row.id).renew_ratio+'%')}}</span><span v-else>未配置</span></template>
+          <template #op="{row}"><t-button v-if="canEdit && (!Number(row.hidden) || ruleFor(row.id))" theme="primary" variant="text" @click="configureProduct(row)">{{ruleFor(row.id)?'编辑':'配置'}}</t-button></template>
         </t-table>
         <div class="bottom-box"><com-pagination v-if="catalogTotal" :page="catalogPage" :total="catalogTotal" :limit="20" :page-size-options="[20]" @page-change="loadCatalog"></com-pagination></div>
       </t-tab-panel>
@@ -47,7 +49,7 @@
       </t-tab-panel>
       <t-tab-panel value="promoters" label="推介人与受邀用户">
         <div class="common-header top">
-          <t-input v-model="promoterKeyword" placeholder="推介人名称或用户 ID" @enter="loadPromoters(1)"></t-input>
+          <t-input style="width:280px" v-model="promoterKeyword" placeholder="推介人名称或用户 ID" @enter="loadPromoters(1)"></t-input>
           <t-button @click="loadPromoters(1)">搜索</t-button>
         </div>
         <t-table row-key="id" :data="promoters" :columns="promoterColumns" :loading="promoterLoading" hover>
@@ -121,12 +123,13 @@
       <t-form-item label="新购最低付款金额"><t-input v-model="rule.amount"></t-input></t-form-item>
       <t-form-item label="续费返佣比例 (%)"><t-input v-model="rule.renew_ratio" type="number"></t-input></t-form-item>
       <t-form-item label="续费最低付款金额"><t-input v-model="rule.renew_amount"></t-input></t-form-item>
-      <t-form-item label="站内落地页路径"><t-input v-model="rule.landing_path" placeholder="/product/123 或 /cart?product_id=123"></t-input></t-form-item>
+      <t-form-item label="站内落地页路径"><t-input v-model="rule.landing_path" placeholder="如 /cart?product_id=123，清空将移出主打"></t-input></t-form-item>
       <t-form-item><t-button type="submit" :loading="saving">保存商品规则</t-button></t-form-item>
     </t-form>
   </t-dialog>
   <t-dialog header="批量添加返佣规则" :visible.sync="batchVisible" :footer="false" width="620px">
     <t-alert theme="info" :message="'将为 '+selectedProducts.length+' 件尚无规则的商品添加相同返佣配置。已有规则会拒绝整批操作，不会覆盖。'"></t-alert>
+    <p style="margin:12px 0;overflow-wrap:anywhere">商品编号　{{selectedProducts.join('、')}}</p>
     <t-form label-width="160px" @submit="saveBatch">
       <t-form-item label="佣金结算方式"><t-select v-model="batch.settlement"><t-option value="once" label="确认期后一次结算"></t-option><t-option value="daily" label="按服务期逐日结算"></t-option></t-select></t-form-item>
       <t-form-item label="新购返佣比例 (%)"><t-input v-model="batch.ratio" type="number"></t-input></t-form-item>

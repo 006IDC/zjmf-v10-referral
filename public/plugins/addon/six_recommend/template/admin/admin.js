@@ -26,13 +26,13 @@
           canManagePromoters:false,linkDays:0,defaultLandingPath:'/regist.htm',linkPolicyDirty:false,
           filters: { product_id:'',promoter_client_id:'',status:'',from:'',to:'' }, appliedFilters: {}, awardTotal:'0.00', now: Date.now(),
           catalogProducts: [], groups: [], catalogKeyword: '', catalogGroup: 0, catalogPage: 1, catalogTotal: 0,
-          catalogLoading: false, selectedProducts: [], batchVisible: false, batch: { ratio:'',amount:'',renew_ratio:'',renew_amount:'',settlement:'' },
+          catalogSeq:0, invitedSeq:0, promoterSeq:0, catalogLoading: false, selectedProducts: [], batchVisible: false, batch: { ratio:'',amount:'',renew_ratio:'',renew_amount:'',settlement:'' },
           featuredChoice: null, removeVisible: false, removeTarget: null,
           total: 0, holdTotal: 0, pageSize: 25, freezeDays: 30, confirmationDirty:false,
           ruleVisible: false, supplementVisible: false, requestVersion: 0,
           rule: { product_id: '', product_name: '', ratio: '', amount: '', renew_ratio: '', renew_amount: '', settlement: '', landing_path: '', expected_revision: '' },
           supplement: { order_id: '', snapshot: '', evidence_ref: '', note: '' },
-          catalogColumns: columns(['select','选择'],['id','商品 ID'],['name','商品名称'],['group_name','商品分类'],['hidden','宿主状态'],['op','操作']),
+          catalogColumns: columns(['select','选择'],['id','商品 ID'],['name','商品名称'],['group_name','商品分类'],['hidden','商品状态'],['rule_info','返佣规则'],['op','操作']),
           ruleColumns: columns(['product_id','商品 ID'],['product_name','商品名称'],['group_name','商品分类'],['ratio','新购比例 (%)'],['amount','新购最低金额'],['renew_ratio','续费比例 (%)'],['renew_amount','续费最低金额'],['settlement','结算方式'],['enabled','状态'],['op','操作']),
           featuredColumns: columns(['sort_order','顺序'],['product_name','商品'],['landing_path','站内落地页'],['op','操作']),
           promoterColumns: columns(['client_id','用户 ID'],['username','名称'],['invites','受邀用户'],['orders','返佣记录'],['pending_amount','待确认'],['withdrawable_amount','可转余额'],['new_ratio','新购专属比例'],['renew_ratio','续费专属比例'],['op','操作']),
@@ -50,23 +50,27 @@
         reasonLabel(value) { return reasons[value] || value; },
         changeTab(value) { if(value==='catalog')this.loadCatalog(1); if(value==='promoters')this.loadPromoters(1); },
         async loadPromoters(page=1) {
+          const ticket=++this.promoterSeq;
           this.promoterLoading=true;
           try {
             const data=await this.request('/promoters',undefined,{page:typeof page==='object'?page.current||page.page:page,keyword:this.promoterKeyword});
+            if(ticket!==this.promoterSeq)return;
             this.promoters=data.promoters||[];this.promoterPage=data.page;this.promoterTotal=data.total;
-          } catch(error) { this.error(error); }
-          finally { this.promoterLoading=false; }
+          } catch(error) { if(ticket===this.promoterSeq)this.error(error); }
+          finally { if(ticket===this.promoterSeq)this.promoterLoading=false; }
         },
         showInvited(row) {
-          this.invitedPromoter=row.id;this.invitedVisible=true;this.loadInvited(1);
+          this.invitedRows=[];this.invitedTotal=0;this.invitedPromoter=row.id;this.invitedVisible=true;this.loadInvited(1);
         },
         async loadInvited(page=1) {
+          const ticket=++this.invitedSeq;
           this.invitedLoading=true;
           try {
             const data=await this.request('/invited',undefined,{promoter_id:this.invitedPromoter,page:typeof page==='object'?page.current||page.page:page});
+            if(ticket!==this.invitedSeq)return;
             this.invitedRows=data.invited||[];this.invitedPage=data.page;this.invitedTotal=data.total;
-          } catch(error) { this.error(error); }
-          finally { this.invitedLoading=false; }
+          } catch(error) { if(ticket===this.invitedSeq)this.error(error); }
+          finally { if(ticket===this.invitedSeq)this.invitedLoading=false; }
         },
         editPromoterRate(row) {
           this.promoterRate={promoter_id:row.id,new_ratio:row.new_ratio==null?'':row.new_ratio,renew_ratio:row.renew_ratio==null?'':row.renew_ratio};
@@ -112,20 +116,28 @@
         },
         error(error) { this.$message.error(error.message || '暂时无法完成，请重试'); },
         async loadCatalog(page=1) {
+          const ticket=++this.catalogSeq;
           this.catalogLoading=true;
           try {
             const data=await this.request('/catalog',undefined,{
               page:typeof page==='object' ? page.current || page.page : page,
               keyword:this.catalogKeyword,group_id:this.catalogGroup || 0,
             });
+            if(ticket!==this.catalogSeq)return;
             this.groups=data.groups || [];
             this.catalogProducts=data.products || [];
             this.catalogPage=data.page;
             this.catalogTotal=data.total;
-          } catch(error) { this.error(error); }
-          finally { this.catalogLoading=false; }
+          } catch(error) { if(ticket===this.catalogSeq)this.error(error); }
+          finally { if(ticket===this.catalogSeq)this.catalogLoading=false; }
+        },
+        ruleFor(id) { return this.rules.find(rule=>Number(rule.product_id)===Number(id)); },
+        configureProduct(row) {
+          this.editRule(this.ruleFor(row.id) || {product_id:row.id,product_name:row.name,amount:'0.00',renew_ratio:0,renew_amount:'0.00'});
         },
         toggleSelected(id) {
+          if(this.ruleFor(id))return;
+          if(!this.selectedProducts.includes(id) && this.selectedProducts.length>=50)return this.$message.error('每批最多选 50 件商品');
           this.selectedProducts=this.selectedProducts.includes(id)
             ? this.selectedProducts.filter(x=>x!==id) : [...this.selectedProducts,id];
         },
@@ -138,8 +150,7 @@
         async saveBatch({e}) {
           if(e)e.preventDefault();
           if(!this.validRule(this.batch)) return this.$message.error('请核对返佣比例、金额和结算方式');
-          await this.save('/rules',{...this.batch,product_ids:this.selectedProducts},'batchVisible');
-          this.selectedProducts=[];
+          if(await this.save('/rules',{...this.batch,product_ids:[...this.selectedProducts]},'batchVisible')) this.selectedProducts=[];
         },
         async toggleRule(row) {
           await this.save('/rule-status',{product_id:row.product_id,enabled:row.enabled===null || Number(row.enabled)===1?0:1});
@@ -147,8 +158,7 @@
         askRemove(row) { this.removeTarget=row; this.removeVisible=true; },
         async removeRule() {
           if(!this.removeTarget)return;
-          await this.save('/rule-remove',{product_id:this.removeTarget.product_id},'removeVisible');
-          this.removeTarget=null;
+          if(await this.save('/rule-remove',{product_id:this.removeTarget.product_id},'removeVisible')) this.removeTarget=null;
         },
         async setFeatured(ids) {
           await this.save('/featured',{product_ids:ids});
@@ -181,6 +191,7 @@
             }
             if(!this.confirmationDirty)this.freezeDays = Number(data.freeze_days);
             this.rules = data.rules || [];
+            this.selectedProducts=this.selectedProducts.filter(id=>!this.ruleFor(id));
             this.rewards = data.rewards || [];
             this.holds = data.holds || [];
             this.page = data.page || 1;
@@ -209,7 +220,8 @@
             this.$message.success(path === '/renewal' && !result.accounted ? '履约凭据已记录，订单仍待核对' : '已保存');
             if (close) this[close] = false;
             await this.load();
-          } catch (error) { this.error(error); }
+            return true;
+          } catch (error) { this.error(error); return false; }
           finally { this.saving = false; }
         },
         saveConfirmation({ e }) {

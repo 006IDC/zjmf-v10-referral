@@ -42,7 +42,7 @@ final class Catalog
     {
         return Db::name(Schema::name('product_display'))->alias('d')
             ->join(Schema::name('product').' r','r.product_id=d.product_id')
-            ->join('product p','p.id=d.product_id')
+            ->join('product p','p.id=d.product_id')->where('p.hidden',0)
             ->where('d.enabled',1)->where('d.sort_order','>',0)->where('d.landing_path','<>','')
             ->field('p.id AS product_id,p.name,d.landing_path,d.sort_order')
             ->order('d.sort_order','asc')->order('p.id','asc')->limit(20)->select()->toArray();
@@ -52,6 +52,7 @@ final class Catalog
     {
         $path = Db::name(Schema::name('product_display'))->alias('d')
             ->join(Schema::name('product').' r','r.product_id=d.product_id')
+            ->join('product p','p.id=d.product_id')->where('p.hidden',0)
             ->where('d.product_id',$id)->where('d.enabled',1)->where('d.sort_order','>',0)
             ->value('d.landing_path');
         if (!$path) return null;
@@ -142,6 +143,9 @@ final class Catalog
         if (count($ids) > 20 || ($ids && min($ids) < 1)) throw new \InvalidArgumentException('主打商品最多 20 件');
         return Db::transaction(static function () use ($ids) {
             if ($ids) {
+                if (Db::name('product')->whereIn('id',$ids)->where('hidden',0)->count()!==count($ids)) {
+                    throw new \DomainException('主打商品已隐藏或不存在，请先移出');
+                }
                 $rows=Db::name(Schema::name('product_display'))->whereIn('product_id',$ids)
                     ->field('product_id,enabled,landing_path')->select()->toArray();
                 if (count($rows)!==count($ids)) throw new \DomainException('请先配置每件主打商品的站内落地页');

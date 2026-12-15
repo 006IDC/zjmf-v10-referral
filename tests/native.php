@@ -619,6 +619,13 @@ catch (\InvalidArgumentException $error) {}
 Catalog::setFeatured([142,141]);
 verified(array_column(Catalog::featured(),'product_id')===[142,141]
     && Catalog::landingFor(142)==='/cart?product_id=142','featured order and same-site landing');
+Db::name('product')->where('id',142)->update(['hidden'=>1]);
+verified(Catalog::landingFor(142)===null && array_column(Catalog::featured(),'product_id')===[141],
+    'hidden core product drops out of customer suggestions and redirect');
+Db::name('product')->where('id',142)->update(['hidden'=>0]);
+Personal::saveRule(['product_id'=>141,'ratio'=>0,'amount'=>'0.00','renew_ratio'=>4,'renew_amount'=>'0.00','settlement'=>'once','landing_path'=>'']);
+verified(Catalog::landingFor(141)===null && array_column(Catalog::featured(),'product_id')===[142],
+    'explicitly cleared landing removes only its own suggestion');
 Catalog::setEnabled(142,false);
 verified(Catalog::landingFor(142)===null,'disabled product link no longer redirects to landing');
 $historic=Db::name(Schema::name())->count();

@@ -165,6 +165,9 @@ final class Personal
             if (!empty($row['landing_path'])) {
                 Db::execute('INSERT INTO '.Schema::table('product_display').' (product_id,enabled,sort_order,landing_path)
                     VALUES (?,1,0,?) ON DUPLICATE KEY UPDATE landing_path=VALUES(landing_path)',[$productId,$row['landing_path']]);
+            } elseif (array_key_exists('landing_path',$row)) {
+                Db::name(Schema::name('product_display'))->where('product_id',$productId)
+                    ->update(['landing_path'=>'','sort_order'=>0]);
             }
         });
         return $row;    }
