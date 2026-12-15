@@ -656,4 +656,14 @@ $policy=Personal::saveLinkPolicy(1,'/regist.htm');
 verified($policy['link_days']===1 && Personal::validLink($second['identify']),'existing promoter link remains valid after policy update');
 Db::name(Schema::name('promoter_link'))->where('promoter_id',$promoterId)->update(['issued_at'=>time()-2*86400]);
 verified(!Personal::validLink($second['identify']),'expired promoter link no longer accepts new visits');
-Db::name(Schema::name('promoter_link'))->where('promoter_id',$promoterId)->update(['issued_at'=>time()]);
+$expired=Personal::overview(104,1);
+verified($expired['link_expired'] && $expired['link']==='' && $expired['featured']===[], 'expired links are not offered for sharing');
+$renewed=Personal::join(104);
+$fresh=Personal::overview(104,1);
+verified((int)$renewed['id']===$promoterId && $renewed['identify']!==$second['identify']
+    && Personal::validLink($renewed['identify']) && !Personal::validLink($second['identify'])
+    && Personal::join(104)['identify']===$renewed['identify'] && !$fresh['link_expired'],
+    'reissue changes only expired code and retry preserves new URL');
+foreach (['credit_scope','available','pending','invites','buyer_count'] as $field) {
+    verified($expired[$field]===$fresh[$field], 'reissue preserves '.$field);
+}

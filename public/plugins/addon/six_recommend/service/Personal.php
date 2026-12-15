@@ -60,6 +60,12 @@ final class Personal
             }
             Db::execute('INSERT IGNORE INTO '.Schema::table('promoter_link').' (promoter_id,issued_at) VALUES (?,?)',
                 [$row['id'],time()]);
+            // The client lock serializes retries. Never reactivate a previously shared expired URL.
+            if (!self::validLink((string)$row['identify'])) {
+                $row['identify'] = bin2hex(random_bytes(16));
+                $promoters()->update(['identify'=>$row['identify']]);
+                Db::name(Schema::name('promoter_link'))->where('promoter_id',$row['id'])->update(['issued_at'=>time()]);
+            }
             return $row;
         });
     }
@@ -190,12 +196,17 @@ final class Personal
             ->field('client_id,registered_at')->order('registered_at','desc')->limit(20)->select()->toArray();
         $buyerCount=(int)Db::query('SELECT COUNT(DISTINCT client_id) AS c FROM '.Schema::table('reward').' WHERE promoter_id=?',
             [$promoter['id']])[0]['c'];
-        $featured=Catalog::featured();
+        $days=(int)self::setting('link_days');
+        $issued=(int)Db::name(Schema::name('promoter_link'))->where('promoter_id',$promoter['id'])->value('issued_at');
+        $expires=$days>0 ? $issued+$days*86400 : 0;
+        $expired=$days>0 && (!$issued || time()>$expires);
+        $featured=$expired ? [] : Catalog::featured();
         foreach ($featured as &$product) {
             $product['link']='/referral-invite/'.$promoter['identify'].'?product_id='.$product['product_id'];
         }
         unset($product);
-        return ['joined'=>true,'link'=>'/referral-invite/'.$promoter['identify'],'featured'=>$featured,'invites'=>$invites,
+        return ['joined'=>true,'link'=>$expired?'':'/referral-invite/'.$promoter['identify'],
+            'link_expired'=>$expired,'expires_at'=>$expires,'credit_scope'=>'account-'.$clientId,'featured'=>$featured,'invites'=>$invites,
             'available'=>$promoter['withdrawable_amount'],'pending'=>$promoter['pending_amount'],
             'invited'=>$invited,'buyer_count'=>$buyerCount,
             'rewards'=>$items,'page'=>$page,'page_size'=>$size,'total'=>$rewards()->count()];    }

@@ -110,10 +110,15 @@
         rows('rewards', data.rewards, ['order_id', 'client_id', 'promoter_id', 'product_id', 'buy_amount', 'awards_amount', 'refund_amount', 'status']);
         rows('holds', data.holds, ['order_id', 'status', 'reason']);
       } else {
-        select('join').hidden = data.joined;
+        select('join').hidden = data.joined && !data.link_expired;
+        select('join').textContent = data.link_expired ? '重新生成邀请链接' : '加入推介计划';
         select('account').hidden = !data.joined;
         if (!data.joined) return;
-        select('link').value = new URL(data.link, window.location.origin).href;
+        select('link').value = data.link_expired ? '' : new URL(data.link, window.location.origin).href;
+        select('copy').disabled = !!data.link_expired;
+        const validity = select('validity');
+        if (validity) validity.textContent = data.link_expired ? '链接已过期。重新生成后请分享新链接，已有邀请关系和佣金保留。'
+          : data.expires_at ? '有效期至 ' + new Date(data.expires_at * 1000).toLocaleString() : '长期有效';
         const featured = select('featured');
         if (featured) {
           featured.replaceChildren();
@@ -141,7 +146,7 @@
           if (!(data.featured || []).length) featured.textContent = '暂无可推广的主打商品';
         }
         if (!transferStore) {
-          transferStore = 'referral-credit:' + data.link;
+          transferStore = 'referral-credit:' + (data.credit_scope || data.link);
           try {
             const outstanding = JSON.parse(sessionStorage.getItem(transferStore));
             if (outstanding) {
@@ -203,11 +208,12 @@
         const button = event.currentTarget;
         button.disabled = true;
         action(async () => {
+          const renewed = button.textContent === '重新生成邀请链接';
           await api('/join', {});
           button.hidden = true;
           try { await load(); }
-          catch (_) { return '已开启推介计划，请刷新页面查看'; }
-          return '已开启推介计划';
+          catch (_) { return renewed ? '链接已更新，请刷新页面查看' : '已开启推介计划，请刷新页面查看'; }
+          return renewed ? '新链接已生成，请重新分享' : '已开启推介计划';
         })
           .finally(() => { button.disabled = false; });
       });
