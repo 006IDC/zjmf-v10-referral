@@ -6,6 +6,8 @@ namespace think\facade {
     {
         public static $registry;
         public static $official = false;
+        public static $payoutReferenceColumn = false;
+        public static $payoutReferenceAlterCount = 0;
         private $table;
         private $filters = [];
         public static function name($table)
@@ -25,8 +27,21 @@ namespace think\facade {
             return self::$registry[$field];
         }
         public function getTable() { return 'test_' . $this->table; }
+        public static function query($sql)
+        {
+            if (!preg_match('/^SHOW COLUMNS FROM `test_addon_six_recommend_public_withdraw_request` LIKE \'payout_profile_ref\'$/D',$sql)) {
+                throw new \RuntimeException('Unexpected schema inspection');
+            }
+            return self::$payoutReferenceColumn ? [['Field'=>'payout_profile_ref']] : [];
+        }
         public static function execute($sql, $params = [])
         {
+            if (preg_match('/^ALTER TABLE `test_addon_six_recommend_public_withdraw_request` ADD COLUMN payout_profile_ref varchar\(64\) NOT NULL DEFAULT \'\' AFTER request_key$/D',$sql)) {
+                if (self::$payoutReferenceColumn) throw new \RuntimeException('Repeated payout reference migration');
+                self::$payoutReferenceColumn = true;
+                self::$payoutReferenceAlterCount++;
+                return;
+            }
             if (!preg_match('/^(?:CREATE TABLE IF NOT EXISTS|INSERT IGNORE INTO)\b/i', ltrim($sql))
                 || strpos($sql, 'addon_six_recommend') === false) {
                 throw new \RuntimeException('Unexpected upgrade SQL');
@@ -53,6 +68,9 @@ namespace {
             }
         }
     }
+    if (!Db::$payoutReferenceColumn || Db::$payoutReferenceAlterCount !== 1) {
+        throw new RuntimeException('Payout reference column must migrate once across repeated upgrades');
+    }
     Db::$official = true;
     Db::$registry['status'] = 0;
     if ($plugin->upgrade() !== true || Db::$registry['status'] !== 0
@@ -65,5 +83,6 @@ namespace {
     } catch (RuntimeException $e) {
         if (strpos($e->getMessage(), '官方推介计划') === false) throw $e;
     }
-    echo "PASS enabled and disabled upgrades preserve configuration\n";
+    if (Db::$payoutReferenceAlterCount !== 1) throw new RuntimeException("Repeated upgrade altered payout reference again");
+    echo "PASS enabled and disabled upgrades preserve configuration and payout reference migration\n";
 }
