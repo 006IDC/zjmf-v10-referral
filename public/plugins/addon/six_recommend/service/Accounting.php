@@ -600,6 +600,7 @@ final class Accounting
                 if (!$promoterId) { return ['rewards'=>[]]; }
                 $net = self::netItems($items);
                 if ($net === null || array_sum($net)!==Money::cents($order['amount'])) { return false; }
+                if (self::excludedByStackingPolicy($orderId,$type,$items,$policy)) return ['rewards'=>[]];
                 $day = $policy['freeze_days'];
                 $now = time();
                 $groups = [];
@@ -678,6 +679,26 @@ final class Accounting
             error_log('Recommend paid order '.$orderId.' failed: '.get_class($e));
             return false;
         }
+    }
+
+    private static function excludedByStackingPolicy(int $orderId,string $type,array $items,array $policy): bool
+    {
+        if (!empty($policy['exclude_discounted'])) {
+            foreach ($items as $item) {
+                if (Money::cents($item['amount'])<0) return true;
+            }
+            if ($type==='renew' && function_exists('hook')) {
+                foreach ((array)hook('six_grade_discount_at_payment',['order_id'=>$orderId]) as $result) {
+                    if ($result===true) return true;
+                }
+            }
+        }
+        if (!empty($policy['exclude_other_owner']) && function_exists('hook')) {
+            foreach ((array)hook('six_sales_owner_at_payment',['order_id'=>$orderId]) as $result) {
+                if ($result===true) return true;
+            }
+        }
+        return false;
     }
 
     public static function dailyCron()

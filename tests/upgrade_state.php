@@ -17,6 +17,7 @@ namespace think\facade {
             return $query;
         }
         public static $homeHook;
+        public static $ownerHook;
         public static function transaction(callable $work) { return $work(); }
         public function lock($lock) { return $this; }
         public function where($key, $value = null) {
@@ -25,12 +26,13 @@ namespace think\facade {
             return $this;
         }
         public function insert($row) {
-            if ($this->table !== 'plugin_hook' || self::$homeHook !== null ||
-                $row !== ['module'=>'addon','plugin'=>'SixRecommend','name'=>'clientarea_view_append',
-                    'status'=>self::$registry['status']]) {
+            if ($this->table !== 'plugin_hook' || !in_array($row['name']??'', ['clientarea_view_append','six_referral_owner_at_payment'],true)
+                || $row['module']!=='addon' || $row['plugin']!=='SixRecommend'
+                || $row['status']!==self::$registry['status']) {
                 throw new \RuntimeException('Unexpected homepage hook migration');
             }
-            self::$homeHook = $row;
+            if ($row['name']==='clientarea_view_append') self::$homeHook=$row;
+            else self::$ownerHook=$row;
             return 1;
         }
         public function value($field)
@@ -38,7 +40,7 @@ namespace think\facade {
             if ($this->table === 'plugin' && ($this->filters['name'] ?? '') === 'IdcsmartRecommend') {
                 return self::$official ? 9 : null;
             }
-            if ($this->table === 'plugin_hook' && $field === 'id') return self::$homeHook ? 1 : null;
+            if ($this->table === 'plugin_hook' && $field === 'id') return ($this->filters['name']==='clientarea_view_append'?self::$homeHook:self::$ownerHook) ? 1 : null;
             if ($field === 'version') throw new \RuntimeException('Current schema upgrade should not read old version numbers');
             if ($this->table !== 'plugin' || $this->filters['name'] !== self::$registry['name']) return null;
             return self::$registry[$field];
@@ -80,8 +82,9 @@ namespace {
             'status' => $enabled, 'config' => json_encode($custom)];
         Db::$registry = $expected;
         Db::$homeHook = null;
+        Db::$ownerHook = null;
         for ($pass = 0; $pass < 2; $pass++) {
-            if ($plugin->upgrade() !== true || Db::$registry !== $expected || Db::$homeHook['status'] !== $enabled) {
+            if ($plugin->upgrade() !== true || Db::$registry !== $expected || Db::$homeHook['status'] !== $enabled || Db::$ownerHook['status'] !== $enabled) {
                 throw new RuntimeException('Upgrade changed status or custom settings');
             }
         }

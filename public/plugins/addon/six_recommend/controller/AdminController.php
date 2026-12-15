@@ -32,7 +32,7 @@ class AdminController extends \app\event\controller\PluginAdminBaseController
             $overview['can_review_renewal'] = self::allowed('reviewRenewal');
             $overview['can_manage_promoters'] = self::allowed('setPromoterRate');
             $overview['can_manage_withdrawals'] = self::allowed('withdrawReview');
-            foreach (['binding_mode','join_bonus_enabled','join_bonus_amount','withdraw_enabled','withdraw_min','withdraw_fee','withdraw_fee_mode'] as $key) {
+            foreach (['binding_mode','join_bonus_enabled','join_bonus_amount','withdraw_enabled','withdraw_min','withdraw_fee','withdraw_fee_mode','exclude_discounted','exclude_other_owner'] as $key) {
                 $overview[$key]=Personal::setting($key);
             }
             $overview['link_days'] = (int)Personal::setting('link_days');
