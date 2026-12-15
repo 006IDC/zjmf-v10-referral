@@ -6,20 +6,23 @@ use think\facade\Db;
 /** Cash payout is a recorded offline action. This class never sends money. */
 final class Withdrawals
 {
-    public static function request(int $clientId,string $amount,string $key,bool $payoutConfirmed=false): array
+    public static function request(int $clientId,string $amount,string $key,bool $payoutConfirmed=false,string $profileRef=''): array
     {
         if ($clientId<=0 || !preg_match('/^\d{1,8}(?:\.\d{1,2})?$/D',$amount)
             || !preg_match('/^[a-f0-9]{32}$/D',$key) || Money::cents($amount)<=0) {
             throw new \InvalidArgumentException('提现金额或请求编号无效');
         }
         if (!$payoutConfirmed) throw new \InvalidArgumentException('请先确认已向站点提供可核对的收款方式');
+        if (!preg_match('/^(?:TKT|PAY)-[A-Za-z0-9][A-Za-z0-9-]{3,27}$/D',$profileRef) || preg_match('/[0-9]{9}/',$profileRef))
+            throw new \InvalidArgumentException('请填写 TKT-工单编号或 PAY-已登记收款方式编号，不要填写账号');
         $cents=Money::cents($amount);
-        return Db::transaction(static function () use ($clientId,$cents,$key) {
+        return Db::transaction(static function () use ($clientId,$cents,$key,$profileRef) {
             $promoter=Db::name(Schema::name('promoter'))->where('client_id',$clientId)->lock(true)->find();
             if (!$promoter) throw new \DomainException('请先开启推介计划');
             $existing=Db::name(Schema::name('withdraw_request'))->where('client_id',$clientId)->where('request_key',$key)->find();
             if ($existing) {
-                if (Money::cents($existing['amount'])!==$cents) throw new \DomainException('该请求编号已用于其他金额');
+                if (Money::cents($existing['amount'])!==$cents || (string)$existing['payout_profile_ref']!==$profileRef)
+                    throw new \DomainException('该请求编号已用于其他金额或收款资料编号');
                 return self::receipt($existing);
             }
             if ((int)Personal::setting('withdraw_enabled')!==1) throw new \DomainException('佣金提现尚未开放');
@@ -36,6 +39,7 @@ final class Withdrawals
             $now=time();
             $id=Db::name(Schema::name('withdraw_request'))->insertGetId([
                 'promoter_id'=>$promoter['id'],'client_id'=>$clientId,'request_key'=>$key,
+                'payout_profile_ref'=>$profileRef,
                 'amount'=>Money::fromCents($cents),'fee'=>Money::fromCents($fee),
                 'payout_amount'=>Money::fromCents($cents-$fee),'status'=>'Pending',
                 'create_time'=>$now,'update_time'=>$now,
@@ -110,6 +114,7 @@ final class Withdrawals
     private static function receipt(array $row): array
     {
         return ['id'=>(int)$row['id'],'amount'=>$row['amount'],'fee'=>$row['fee'],
-            'payout_amount'=>$row['payout_amount'],'status'=>$row['status']];
+            'payout_amount'=>$row['payout_amount'],'status'=>$row['status'],
+            'payout_profile_ref'=>$row['payout_profile_ref']];
     }
 }

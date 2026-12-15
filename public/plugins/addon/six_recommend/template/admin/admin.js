@@ -39,7 +39,7 @@
           promoterColumns: columns(['client_id','用户 ID'],['username','名称'],['invites','受邀用户'],['orders','返佣记录'],['pending_amount','待确认'],['withdrawable_amount','可转余额'],['new_ratio','新购专属比例'],['renew_ratio','续费专属比例'],['op','操作']),
           invitedColumns: columns(['client_id','受邀用户 ID'],['registered_at','注册时间'],['orders','返佣记录']),
           rewardColumns: columns(['order_id','订单'],['client_id','客户'],['promoter_id','推广者'],['product_id','商品'],['buy_amount','实付'],['awards_amount','佣金'],['refund_amount','退款'],['status','状态'],['due_time','预计确认']),
-          withdrawColumns: columns(['id','申请 ID'],['client_id','用户 ID'],['amount','申请金额'],['fee','手续费'],['payout_amount','实付金额'],['status','状态'],['reason','原因'],['payout_reference','打款凭据'],['op','操作']),
+          withdrawColumns: columns(['id','申请 ID'],['client_id','用户 ID'],['payout_profile_ref','收款资料编号'],['amount','申请金额'],['fee','手续费'],['payout_amount','实付金额'],['status','状态'],['reason','原因'],['payout_reference','打款凭据'],['op','操作']),
           holdColumns: columns(['order_id','订单'],['status','状态'],['reason','原因'],['review','操作']),
         };
       },

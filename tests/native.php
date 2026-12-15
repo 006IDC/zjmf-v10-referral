@@ -712,11 +712,21 @@ $plugin->orderPaid(['id'=>230]);
 verified(Db::name(Schema::name('invite'))->where('client_id',106)->count()===1,
     'repeat payment callback never rebinds');
 Db::name(Schema::name('promoter'))->where('id',$bonusPromoter['id'])->update(['withdrawable_amount'=>'20.00']);
-$key=str_repeat('d',32);$withdraw=Withdrawals::request(105,'10.00',$key,true);
-verified($withdraw===Withdrawals::request(105,'10.00',$key,true)
+$key=str_repeat('d',32);$withdraw=Withdrawals::request(105,'10.00',$key,true,'TKT-ABC1234');
+verified($withdraw===Withdrawals::request(105,'10.00',$key,true,'TKT-ABC1234')
+    && $withdraw['payout_profile_ref']==='TKT-ABC1234'
     && Money::cents($withdraw['fee'])===100 && Money::cents($withdraw['payout_amount'])===900
     && Money::cents(Db::name(Schema::name('promoter'))->where('id',$bonusPromoter['id'])->value('withdrawable_amount'))===1000,
     'withdraw request is idempotent and reserves the gross amount');
+try { Withdrawals::request(105,'10.00',$key,true,'PAY-CHANGED01'); throw new RuntimeException('same key changed destination'); }
+catch (\DomainException $error) {}
+verified(Db::name(Schema::name('withdraw_request'))->where('client_id',105)->count()===1,
+    'idempotent retry cannot silently change payout reference');
+try { Withdrawals::request(105,'5.00',str_repeat('a',32),true,'PAY-6222021234567890'); throw new RuntimeException('raw bank account accepted'); }
+catch (\InvalidArgumentException $error) {}
+verified(Withdrawals::mine(105,1)['items'][0]['payout_profile_ref']==='TKT-ABC1234'
+    && Withdrawals::queue(1)['items'][0]['payout_profile_ref']==='TKT-ABC1234',
+    'both customer and admin can see the immutable payout reference');
 try { CreditTransfers::transfer(105,'11.00',str_repeat('f',32)); throw new RuntimeException('reserved funds spent twice'); }
 catch (\InvalidArgumentException $error) {}
 verified(Money::cents(Db::name(Schema::name('promoter'))->where('id',$bonusPromoter['id'])->value('withdrawable_amount'))===1000,
@@ -726,10 +736,18 @@ Withdrawals::review($withdraw['id'],1,'reject','synthetic rejection');
 verified(Money::cents(Db::name(Schema::name('promoter'))->where('id',$bonusPromoter['id'])->value('withdrawable_amount'))===2000,
     'rejection releases reserved commission');
 $app->http->name('home');fixtureRequest([],[],105);
-$withdraw=Withdrawals::request(105,'10.00',str_repeat('e',32),true);
+$withdraw=Withdrawals::request(105,'10.00',str_repeat('e',32),true,'PAY-METHOD01');
 $app->http->name('admin');fixtureRequest([],[],0,1);
 Withdrawals::review($withdraw['id'],1,'approve','');
 Withdrawals::recordPaid($withdraw['id'],1,'synthetic-bank-reference');
 verified(Db::name(Schema::name('withdraw_request'))->where('id',$withdraw['id'])->value('status')==='Paid'
     && Money::cents(Db::name(Schema::name('promoter'))->where('id',$bonusPromoter['id'])->value('withdrawable_amount'))===1000,
     'offline payout records evidence without releasing or sending funds');
+
+// Simulate upgrading a legacy payout table: preserve existing rows and add only the new nullable-like reference.
+$legacyId=$withdraw['id'];$legacyAmount=Db::name(Schema::name('withdraw_request'))->where('id',$legacyId)->value('amount');
+Db::execute('ALTER TABLE '.Schema::table('withdraw_request').' DROP COLUMN payout_profile_ref');
+Schema::install();
+$legacyRow=Db::name(Schema::name('withdraw_request'))->where('id',$legacyId)->find();
+verified($legacyRow && $legacyRow['payout_profile_ref']==='' && $legacyRow['amount']===$legacyAmount
+    && $legacyRow['status']==='Paid','schema upgrade retains historical withdrawal rows');

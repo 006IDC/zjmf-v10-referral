@@ -41,7 +41,7 @@ final class Schema
                 registered_at int unsigned NOT NULL COMMENT \'注册时间\', KEY promoter(promoter_id)',
             'invite_candidate' => 'client_id int unsigned PRIMARY KEY, promoter_id int unsigned NOT NULL, registered_at int unsigned NOT NULL, KEY promoter(promoter_id)',
             'join_bonus' => 'client_id int unsigned PRIMARY KEY, promoter_id int unsigned NOT NULL, amount decimal(18,2) NOT NULL, credit_entry_id bigint unsigned NOT NULL, create_time int unsigned NOT NULL',
-            'withdraw_request' => 'id bigint unsigned AUTO_INCREMENT PRIMARY KEY, promoter_id int unsigned NOT NULL, client_id int unsigned NOT NULL, request_key char(32) NOT NULL, amount decimal(18,2) NOT NULL, fee decimal(18,2) NOT NULL, payout_amount decimal(18,2) NOT NULL, status varchar(16) NOT NULL, actor_id int unsigned NOT NULL DEFAULT 0, reason varchar(500) NOT NULL DEFAULT \'\', payout_reference varchar(200) NOT NULL DEFAULT \'\', create_time int unsigned NOT NULL, update_time int unsigned NOT NULL, UNIQUE KEY request_unique(client_id,request_key), KEY owner(promoter_id,id), KEY status_scan(status,id)',
+            'withdraw_request' => 'id bigint unsigned AUTO_INCREMENT PRIMARY KEY, promoter_id int unsigned NOT NULL, client_id int unsigned NOT NULL, request_key char(32) NOT NULL, payout_profile_ref varchar(64) NOT NULL DEFAULT \'\', amount decimal(18,2) NOT NULL, fee decimal(18,2) NOT NULL, payout_amount decimal(18,2) NOT NULL, status varchar(16) NOT NULL, actor_id int unsigned NOT NULL DEFAULT 0, reason varchar(500) NOT NULL DEFAULT \'\', payout_reference varchar(200) NOT NULL DEFAULT \'\', create_time int unsigned NOT NULL, update_time int unsigned NOT NULL, UNIQUE KEY request_unique(client_id,request_key), KEY owner(promoter_id,id), KEY status_scan(status,id)',
             'product' => 'product_id int unsigned PRIMARY KEY COMMENT \'商品编号\', ratio tinyint unsigned NOT NULL COMMENT \'返佣比例（百分比）\',
                 amount decimal(18,2) NOT NULL COMMENT \'新购最低付款金额\', renew_ratio tinyint unsigned NOT NULL COMMENT \'续费返佣比例（百分比）\', renew_amount decimal(18,2) NOT NULL COMMENT \'续费最低付款金额\'',
             'reward' => 'id bigint unsigned AUTO_INCREMENT PRIMARY KEY COMMENT \'记录编号\', client_id int unsigned NOT NULL COMMENT \'客户编号\',
@@ -84,6 +84,10 @@ final class Schema
         ];
         foreach ($tables as $suffix => $columns) {
             Db::execute('CREATE TABLE IF NOT EXISTS '.self::table($suffix).' ('.$columns.') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+        }
+        // Existing payout rows remain intact; old rows have an empty reference.
+        if (!Db::query('SHOW COLUMNS FROM '.self::table('withdraw_request').' LIKE \'payout_profile_ref\'')) {
+            Db::execute('ALTER TABLE '.self::table('withdraw_request').' ADD COLUMN payout_profile_ref varchar(64) NOT NULL DEFAULT \'\' AFTER request_key');
         }
         $settings = [
             'accounting_started_at' => time(),

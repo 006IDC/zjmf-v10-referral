@@ -49,9 +49,9 @@ class ReferralController extends \app\event\controller\PluginBaseController
     public function withdraw()
     {
         return $this->withClient(static function (int $clientId) {
-            $amount=request()->param('amount');$key=request()->param('request_key');
-            if (!is_string($amount) || !is_string($key)) throw new \InvalidArgumentException('请填写提现金额');
-            return Withdrawals::request($clientId,$amount,$key,in_array(request()->param('payout_confirmed'),[1,'1',true],true));
+            $amount=request()->param('amount');$key=request()->param('request_key');$ref=request()->param('payout_profile_ref');
+            if (!is_string($amount) || !is_string($key) || !is_string($ref)) throw new \InvalidArgumentException('请填写提现金额与收款资料编号');
+            return Withdrawals::request($clientId,$amount,$key,in_array(request()->param('payout_confirmed'),[1,'1',true],true),trim($ref));
         });
     }
 

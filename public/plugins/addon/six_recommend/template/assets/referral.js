@@ -47,6 +47,7 @@
         for (const field of fields) {
           const value = entry[field];
           line.insertCell().textContent = field === 'status' ? (key==='withdraw-rows' ? ({Pending:'待审核',Approved:'已批准',Rejected:'已拒绝',Paid:'已记录打款'})[value] || value : statusLabels[value] || value)
+            : field === 'payout_profile_ref' ? value || '旧申请未提供'
             : field === 'reason' ? reasons[value] || value
               : field === 'registered_at' ? new Date(Number(value) * 1000).toLocaleString('zh-CN')
                 : field === 'due_time' ? (entry.status === 'Pending' && Number(value)>0
@@ -127,7 +128,7 @@
           select('withdraw-fee-unit').textContent=data.withdraw_fee_mode==='fixed'?' 元':'%';
           try {
             const record=await api('/withdrawals',undefined,{page:1});
-            rows('withdraw-rows',record.items||[],['id','amount','fee','payout_amount','status','reason','payout_reference']);
+            rows('withdraw-rows',record.items||[],['id','payout_profile_ref','amount','fee','payout_amount','status','reason','payout_reference']);
           } catch (_) { select('withdraw-rows').replaceChildren(); }
         }
         select('link').value = data.link_expired ? '' : new URL(data.link, window.location.origin).href;
@@ -174,7 +175,7 @@
         if(!withdrawStore) {
           withdrawStore='referral-withdraw:'+(data.credit_scope||data.link);
           try { const outstanding=JSON.parse(sessionStorage.getItem(withdrawStore));
-            if(outstanding) { pendingWithdraw=outstanding;select('withdraw').elements.namedItem('amount').value=outstanding.amount; }
+            if(outstanding) { pendingWithdraw=outstanding;select('withdraw').elements.namedItem('amount').value=outstanding.amount;select('withdraw').elements.namedItem('payout_profile_ref').value=outstanding.payout_profile_ref||''; }
           } catch(_) {}
         }
         const values = { invites: data.invites, pending: data.pending, available: data.available };
@@ -255,17 +256,18 @@
           status.textContent = '无法自动复制，请手动复制已选中的链接';
         }
       });
-      submit('withdraw', async ({ amount, payout_confirmed }) => {
-        if(payout_confirmed!=='1')throw new Error('请确认已提供可核对的收款方式');
-        if(pendingWithdraw && pendingWithdraw.amount!==amount)throw new Error('上一笔申请尚未确认，请用原金额重试');
+      submit('withdraw', async ({ amount, payout_confirmed, payout_profile_ref }) => {
+        if(payout_confirmed!=='1')throw new Error('请确认收款资料编号可供双方核对');
+        if(!/^(?:TKT|PAY)-[A-Za-z0-9][A-Za-z0-9-]{3,27}$/.test(payout_profile_ref) || /[0-9]{9}/.test(payout_profile_ref))throw new Error('请填写 TKT-工单编号或 PAY-收款方式编号');
+        if(pendingWithdraw && (pendingWithdraw.amount!==amount || pendingWithdraw.payout_profile_ref!==payout_profile_ref))throw new Error('上一笔申请尚未确认，请用原金额和收款资料编号重试');
         if(!pendingWithdraw) {
           const random=crypto.getRandomValues(new Uint8Array(16));
-          pendingWithdraw={amount,payout_confirmed:1,request_key:Array.from(random,byte=>byte.toString(16).padStart(2,'0')).join('')};
+          pendingWithdraw={amount,payout_profile_ref,payout_confirmed:1,request_key:Array.from(random,byte=>byte.toString(16).padStart(2,'0')).join('')};
           try { sessionStorage.setItem(withdrawStore,JSON.stringify(pendingWithdraw)); } catch(_) {}
         }
         try {
           const receipt=await api('/withdraw',pendingWithdraw);
-          if(!(Number(receipt?.id)>0) || Number(receipt.amount)!==Number(amount))throw new Error('申请记录未确认');
+          if(!(Number(receipt?.id)>0) || Number(receipt.amount)!==Number(amount) || receipt.payout_profile_ref!==payout_profile_ref)throw new Error('申请记录未确认');
           pendingWithdraw=null;
           try { sessionStorage.removeItem(withdrawStore); } catch(_) {}
         } catch(error) {

@@ -28,11 +28,13 @@
       <p>申请金额包含<span data-withdraw-fee-type></span> <span data-withdraw-fee></span><span data-withdraw-fee-unit></span>，最低申请 <span data-withdraw-min></span> 元。审核通过后由管理员线下打款，本页记录结果。</p>
       <p data-withdraw-closed hidden>当前未开放新的提现申请，历史申请仍可查看。</p>
       <form data-withdraw>
+        <label>收款资料编号 <input name="payout_profile_ref" minlength="8" maxlength="32" pattern="(TKT|PAY)-[A-Za-z0-9][A-Za-z0-9-]{3,27}" placeholder="如 TKT-ABC1234" required></label>
+        <p>先通过站内工单提交收款方式并填写 TKT-工单编号，或填写已有的 PAY-收款方式编号。请勿在这里填写银行卡号、账号、姓名或付款密码。</p>
         <label>申请金额 <input name="amount" inputmode="decimal" pattern="[0-9]+(\.[0-9]{1,2})?" required></label>
-        <label><input name="payout_confirmed" type="checkbox" value="1" required> 我确认已向站点提供可核对的收款方式；管理员将在线下核对并打款</label>
+        <label><input name="payout_confirmed" type="checkbox" value="1" required> 我确认该编号对应已向站点登记、可供双方核对的收款方式；管理员将在线下核对并打款</label>
         <button type="submit">提交提现申请</button>
       </form>
-      <div class="referral-table"><table><thead><tr><th>申请 ID</th><th>申请金额</th><th>手续费</th><th>实付金额</th><th>状态</th><th>拒绝原因</th><th>打款凭据</th></tr></thead><tbody data-withdraw-rows></tbody></table></div>
+      <div class="referral-table"><table><thead><tr><th>申请 ID</th><th>收款资料编号</th><th>申请金额</th><th>手续费</th><th>实付金额</th><th>状态</th><th>拒绝原因</th><th>打款凭据</th></tr></thead><tbody data-withdraw-rows></tbody></table></div>
     </section>
     <h2>佣金记录</h2>
     <div class="referral-table"><table>
