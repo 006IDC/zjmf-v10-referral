@@ -90,7 +90,18 @@ final class Refunds
                 $base = Money::cents($reward['buy_amount']);
                 if ($targetRefund > $base) { return false; }
                 $oldRefund = Money::cents($reward['refund_amount']);
-                if ($targetRefund === $oldRefund) { return true; }
+                $close = $base > 0 && $targetRefund === $base && !Installments::enabledReward($reward)
+                    && in_array($reward['status'],['Pending','Active','Frozen'],true);
+                $terminal = $close ? ['status'=>'Invalid','invalid_reason'=>'订单已全额退款','due_time'=>0,'frozen'=>0] : [];
+                if ($targetRefund === $oldRefund) {
+                    // Older releases already reversed the balance. Only finish the record.
+                    if ($close && Money::cents($reward['awards_amount']) === 0) {
+                        if (Db::name(self::REWARD)->where('id',$rewardId)->update($terminal+['update_time'=>time()]) !== 1) {
+                            throw new \RuntimeException('Refund status repair failed');
+                        }
+                    }
+                    return true;
+                }
                 // Completed native refunds only grow. A reversal needs a separately verified Core event.
                 if ($targetRefund < $oldRefund) { return false; }
                 if (Installments::enabledReward($reward)) {
@@ -103,7 +114,7 @@ final class Refunds
                 $snapshot['refund_basis']=$basis;
                 $actualDelta = $oldAward-$newAward;
                 $now = time();
-                if (Db::name(self::REWARD)->where('id',$rewardId)->update([
+                if (Db::name(self::REWARD)->where('id',$rewardId)->update($terminal+[
                     'awards_amount'=>Money::fromCents($newAward),'rule_snapshot'=>json_encode($snapshot,JSON_UNESCAPED_UNICODE),
                     'refund_amount'=>Money::fromCents($targetRefund),'update_time'=>$now,
                 ]) !== 1) { throw new \RuntimeException('Refund reward update failed'); }

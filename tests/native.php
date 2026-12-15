@@ -315,6 +315,16 @@ verified(Money::cents(reward(201)['awards_amount'])===0
     && Money::cents(Db::name(Schema::name('promoter'))->where('id',$second['id'])->value('withdrawable_amount'))===-200
     && Money::cents(Db::name('client')->where('id',104)->value('credit'))===10200,
     'full refund records commission debt without taking unrelated account funds');
+verified(reward(201)['status']==='Invalid' && reward(201)['invalid_reason']==='订单已全额退款',
+    'full refund closes the commission even after settlement');
+foreach (['Pending','Active'] as $priorStatus) {
+    Db::name(Schema::name())->where('order_id',201)->update(['status'=>$priorStatus,'invalid_reason'=>'']);
+    $plugin->afterOrderRefund(['id'=>201]);
+    $plugin->afterOrderRefund(['id'=>201]);
+    verified(reward(201)['status']==='Invalid'
+        && Money::cents(Db::name(Schema::name('promoter'))->where('id',$second['id'])->value('withdrawable_amount'))===-200,
+        'close previously fully refunded '.$priorStatus.' once without a second debit');
+}
 
 $app->http->name('admin');
 fixtureRequest([],[],0,1);
