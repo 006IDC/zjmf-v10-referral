@@ -7,12 +7,15 @@ class ReferralController extends \app\event\controller\PluginBaseController
 {
     public function invite()
     {
-        if (Personal::enabled()) {
-            Personal::remember((string)$this->request->route('code'));
-        }
+        $code=(string)$this->request->route('code');
+        $valid=Personal::enabled() && Personal::validLink($code);
+        if ($valid) Personal::remember($code);
         $productId=(int)$this->request->param('product_id',0);
-        $landing=$productId>0 && Personal::enabled() ? Catalog::landingFor($productId) : null;
-        return redirect($landing ?: '/regist.htm',302);
+        $landing=$valid && $productId>0 ? Catalog::landingFor($productId) : null;
+        $default=Personal::setting('default_landing_path') ?: '/regist.htm';
+        try { $default=Catalog::safePath((string)$default); }
+        catch (\InvalidArgumentException $error) { $default='/regist.htm'; }
+        return redirect($landing ?: $default,302);
     }
 
     public function overview()

@@ -626,12 +626,20 @@ final class Accounting
                     }
                     if (!$product) { continue; }
                     $minimum = $type === 'new' ? $product['amount'] : $product['renew_amount'];
-                    $ratio = $type === 'new' ? $product['ratio'] : $product['renew_ratio'];
-                    if ($group['amount'] < Money::cents($minimum) || $ratio <= 0) { continue; }
+                    if ($group['amount'] < Money::cents($minimum)) { continue; }
                     $eventKey = $type . ':' . $orderId . ':' . $group['product_id'] . ':' . $group['promoter_id'];
                     if (Db::name(self::REWARD)->where('event_key', $eventKey)->find()) { continue; }
                     $promoter = Db::name(self::PROMOTER)->where('id', $group['promoter_id'])->lock(true)->find();
                     if (!$promoter || (int)$promoter['client_id'] === $group['client_id']) { continue; }
+                    $rateField=$type==='new' ? 'new_ratio' : 'renew_ratio';
+                    $productField=$type==='new' ? 'ratio' : 'renew_ratio';
+                    $baseRatio=(int)$product[$productField];
+                    $special=Db::name(Schema::name('promoter_rate'))->where('promoter_id',$promoter['id'])->lock(true)->find();
+                    $override=$special ? $special[$rateField] : null;
+                    $ratio=$override===null ? $baseRatio : (int)$override;
+                    if ($ratio<=0) continue;
+                    // The effective rate is frozen into the payment-time snapshot.
+                    $product[$productField]=$ratio;
                     $amount = Money::fromCents($group['amount']);
                     $award = Money::award($group['amount'], $ratio);
                     if ($award <= 0) { continue; }
@@ -649,7 +657,8 @@ final class Accounting
                     $dueTime = $daily ? min(array_column($schedule,'due_time')) : $now+$day*86400;
                     $snapshot = ['refund_basis'=>['amount'=>$award,'refund'=>0],'allocation'=>['version'=>1,'method'=>'scoped_then_order_largest_remainder','net_by_item'=>$net],'product'=>$product,'type'=>$type,'ratio'=>$ratio,'minimum'=>$minimum,
                         'installments'=>$daily,'freeze_days'=>$freezeDays,
-                        'settlement'=>$mode,'settlement_source'=>'product_rule'];
+                        'settlement'=>$mode,'settlement_source'=>'product_rule',
+                        'rate_source'=>$override===null?'product_rule':'promoter_override','product_base_ratio'=>$baseRatio];
                     $prepared[]=['reward'=>[
                         'client_id'=>$group['client_id'],'product_id'=>$group['product_id'],'buy_amount'=>$amount,
                         'ratio'=>$ratio,'awards_amount'=>$awardText,'original_awards_amount'=>$awardText,
@@ -740,8 +749,10 @@ final class Accounting
         $size = 25;
         $rewardQuery=static function () use ($filter) {
             $query=Db::name(Schema::name());
-            foreach (['product_id','promoter_id'] as $field) {
-                if (!empty($filter[$field])) $query->where($field,(int)$filter[$field]);
+            if (!empty($filter['product_id'])) $query->where('product_id',(int)$filter['product_id']);
+            if (!empty($filter['promoter_client_id'])) {
+                $owner=Db::name(Schema::name('promoter'))->where('client_id',(int)$filter['promoter_client_id'])->value('id');
+                $query->where('promoter_id',$owner ?: -1);
             }
             if (!empty($filter['status'])) $query->where('status',$filter['status']);
             if (!empty($filter['from'])) $query->where('create_time','>=',strtotime($filter['from'].' 00:00:00'));

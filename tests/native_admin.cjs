@@ -25,6 +25,10 @@ const context = {
       if(url.endsWith('/catalog')) return Promise.resolve({ data: { status: 200, data: {
         page: options.params.page, total: 1, page_size: 20, groups: [], products: [{id:7,name:'Test'}],
       } } });
+      if(url.endsWith('/promoters')) return Promise.resolve({ data: { status: 200, data: {
+        page: options.params.page, total: 1, page_size: 20,
+        promoters: [{id:5,client_id:104,username:'Synthetic',new_ratio:0,renew_ratio:null}],
+      } } });
       return Promise.resolve({ data: { status: 200, data: {
         page: options.params.page, hold_page: options.params.hold_page, page_size: 25,
         total: 51, hold_total: 2, freeze_days: 60, can_edit: true,
@@ -65,5 +69,13 @@ const tick = () => new Promise(setImmediate);
   await tick();
   const renewal=calls.find(c=>c.url==='/referral-program/renewal');
   assert.equal(renewal.values.order_id, 81);
+  await app.loadPromoters(1);
+  assert.equal(app.promoters[0].client_id,104);
+  app.canManagePromoters=true;
+  app.editPromoterRate(app.promoters[0]);
+  assert.equal(app.promoterRate.new_ratio,0);
+  app.savePromoterRate({});
+  await tick();
+  assert.equal(calls.find(c=>c.url==='/referral-program/promoter-rate').values.new_ratio,0);
   console.log('PASS native admin load, independent pagination, rule save');
 })().catch(error => { console.error(error); process.exitCode = 1; });

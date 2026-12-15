@@ -58,19 +58,40 @@ final class Personal
                 Db::name(Schema::name('promoter'))->insert(['client_id'=>$clientId,'identify'=>bin2hex(random_bytes(16))]);
                 $row = $promoters()->find();
             }
+            Db::execute('INSERT IGNORE INTO '.Schema::table('promoter_link').' (promoter_id,issued_at) VALUES (?,?)',
+                [$row['id'],time()]);
             return $row;
         });
     }
 
+    public static function validLink(string $code): bool
+    {
+        if (!preg_match('/^[a-f0-9]{32}$/D',$code)) return false;
+        $owner=Db::name(Schema::name('promoter'))->where('identify',$code)->find();
+        if (!$owner || !Db::name('client')->where('id',(int)$owner['client_id'])->where('status',1)->count()) return false;
+        $days=(int)self::setting('link_days');
+        if ($days<=0) return true;
+        $issued=(int)Db::name(Schema::name('promoter_link'))->where('promoter_id',$owner['id'])->value('issued_at');
+        return $issued>0 && time()<=$issued+$days*86400;
+    }
+
     public static function remember(string $code): void
     {
-        if (!preg_match('/^[a-f0-9]{32}$/D',$code) || get_client_id(false)>0) {
-            return;
-        }
-        $owner = Db::name(Schema::name('promoter'))->where('identify',$code)->value('client_id');
-        if ($owner && Db::name('client')->where('id',(int)$owner)->where('status',1)->count()) {
+        if (get_client_id(false)>0) return;
+        if (self::validLink($code)) {
             RegistrationOrigin::remember($code);
         }
+    }
+
+    public static function saveLinkPolicy(int $days,string $path): array
+    {
+        if ($days<0 || $days>3650) throw new \InvalidArgumentException('链接有效期须为 0 至 3650 天，0 表示长期有效');
+        Catalog::safePath($path);
+        Db::transaction(static function () use ($days,$path) {
+            self::setting('link_days',$days);
+            self::setting('default_landing_path',$path);
+        });
+        return ['link_days'=>$days,'default_landing_path'=>$path];
     }
 
     public static function registered(array $event): void
@@ -91,6 +112,7 @@ final class Personal
                 }
                 $owner = Db::name(Schema::name('promoter'))->where('identify',$invitation)->find();
                 if (!$owner || (int)$owner['client_id']===$id
+                    || !self::validLink($invitation)
                     || !Db::name('client')->where('id',(int)$owner['client_id'])->where('status',1)->count()
                     || Db::name(Schema::name('invite'))->where('client_id',$id)->find()) {
                     return;

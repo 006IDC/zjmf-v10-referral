@@ -17,8 +17,13 @@ return [[
                 'addon\\six_recommend\\controller\\AdminController::landing',
                 'addon\\six_recommend\\controller\\AdminController::featured',
                 'addon\\six_recommend\\controller\\AdminController::saveConfirmation',
+                'addon\\six_recommend\\controller\\AdminController::linkPolicy',
                 'addon\\six_recommend\\controller\\AdminController::supplement',
             ],
+        ],
+        [
+            'title'=>'auth_six_recommend_promoters', 'url'=>'', 'description'=>'管理推介人专属比例',
+            'auth_rule'=>['addon\\six_recommend\\controller\\AdminController::setPromoterRate'],
         ],
         [
             'title'=>'auth_six_recommend_renewal', 'url'=>'', 'description'=>'核对续费履约凭据',

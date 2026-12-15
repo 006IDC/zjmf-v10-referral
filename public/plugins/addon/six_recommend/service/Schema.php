@@ -22,6 +22,9 @@ final class Schema
     public static function install(): void
     {
         $tables = [
+            'promoter_rate' => 'promoter_id int unsigned PRIMARY KEY, new_ratio tinyint unsigned NULL,
+                renew_ratio tinyint unsigned NULL, updated_at int unsigned NOT NULL DEFAULT 0',
+            'promoter_link' => 'promoter_id int unsigned PRIMARY KEY, issued_at int unsigned NOT NULL',
             'product_display' => 'product_id int unsigned PRIMARY KEY, enabled tinyint unsigned NOT NULL DEFAULT 1,
                 sort_order int unsigned NOT NULL DEFAULT 0, landing_path varchar(500) NOT NULL DEFAULT \'\'',
             'settlement' => 'product_id int unsigned PRIMARY KEY, mode varchar(16) NOT NULL',
@@ -84,10 +87,14 @@ final class Schema
             'independent_registration_started_at' => time(),
             'official_hook_capture_after' => time(),
             'freeze_days' => 30,
+            'link_days' => 0,
+            'default_landing_path' => '/regist.htm',
             'reconciliation_hold_orders' => '[]',
         ];
         foreach ($settings as $key => $value) {
             Db::execute('INSERT IGNORE INTO '.self::table('setting').' (k,v) VALUES (?,?)', [$key, (string)$value]);
         }
+        Db::execute('INSERT IGNORE INTO '.self::table('promoter_link').' (promoter_id,issued_at)
+            SELECT id,? FROM '.self::table('promoter'),[time()]);
     }
 }

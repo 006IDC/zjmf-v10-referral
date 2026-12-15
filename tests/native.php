@@ -5,6 +5,7 @@
  */
 use addon\six_recommend\service\{Accounting,CreditTransfers,Money,Personal,Schema};
 use addon\six_recommend\service\Catalog;
+use addon\six_recommend\service\Promoters;
 use addon\six_recommend\controller\AdminController;
 use addon\six_recommend\controller\clientarea\ReferralController;
 use addon\six_recommend\SixRecommend;
@@ -156,7 +157,7 @@ $hooks = Db::name('plugin_hook')->where('plugin','SixRecommend')->column('name')
 sort($hooks);
 verified($hooks===['after_client_register','after_host_refund','after_order_create','after_order_refund','before_order_apply_credit',
     'before_order_pay','five_minute_cron','order_paid','recommend_renew_order_paid'],'exact native hook roster');
-verified((require WEB_ROOT.'plugins/addon/six_recommend/route.php')===1 && count(Route::getRuleList())===15,'official router registered every endpoint');
+verified((require WEB_ROOT.'plugins/addon/six_recommend/route.php')===1 && count(Route::getRuleList())===19,'official router registered every endpoint');
 
 $app->http->name('home');
 $plugin = new SixRecommend();
@@ -624,3 +625,35 @@ $historic=Db::name(Schema::name())->count();
 Catalog::remove(141);
 verified(!Db::name(Schema::name('product'))->where('product_id',141)->count()
     && Db::name(Schema::name())->count()===$historic,'rule removal preserves historical commissions');
+$promoterId=(int)Db::name(Schema::name('promoter'))->where('client_id',104)->value('id');
+verified($promoterId>0 && Promoters::list('104',1)['total']===1
+    && Promoters::invited($promoterId,1)['total']>=1,'admin promoter and invited-user lookup');
+Promoters::saveRate($promoterId,23,7);
+verified((int)Db::name(Schema::name('promoter_rate'))->where('promoter_id',$promoterId)->value('new_ratio')===23,
+    'new-purchase promoter override saved separately from product rate');
+$app->http->name('home');
+fixtureRequest([],[],102);
+orderSample(219,102,'new');
+$plugin->beforeOrderApplyCredit(['id'=>219]);
+markPaid(219);
+$plugin->orderPaid(['id'=>219]);
+$rateReward=reward(219);
+$rateSnapshot=json_decode($rateReward['rule_snapshot']??'{}',true);
+verified((int)($rateReward['ratio']??0)===23
+    && ($rateSnapshot['rate_source']??'')==='promoter_override'
+    && (int)($rateSnapshot['product']['ratio']??0)===23,
+    'payment freezes the promoter rate in the original commission snapshot');
+renewalSample(220,220);
+$plugin->beforeOrderApplyCredit(['id'=>220]);
+markPaid(220);
+$plugin->orderPaid(['id'=>220]);
+$renewalIntent=json_decode(Db::name(Schema::name('paid_intent'))->where('order_id',220)->value('payload_json') ?: '{}',true);
+verified((int)($renewalIntent['rewards'][0]['reward']['ratio']??0)===7,
+    'renewal payment freezes its distinct promoter rate before fulfilment');
+$app->http->name('admin');
+fixtureRequest([],[],0,1);
+$policy=Personal::saveLinkPolicy(1,'/regist.htm');
+verified($policy['link_days']===1 && Personal::validLink($second['identify']),'existing promoter link remains valid after policy update');
+Db::name(Schema::name('promoter_link'))->where('promoter_id',$promoterId)->update(['issued_at'=>time()-2*86400]);
+verified(!Personal::validLink($second['identify']),'expired promoter link no longer accepts new visits');
+Db::name(Schema::name('promoter_link'))->where('promoter_id',$promoterId)->update(['issued_at'=>time()]);

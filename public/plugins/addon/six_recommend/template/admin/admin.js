@@ -20,7 +20,11 @@
         return {
           tab: 'catalog', loading: false, saving: false, canEdit: false, canReviewRenewal: false, renewalVisible: false, renewal: {},
           rules: [], rewards: [], holds: [], page: 1, holdPage: 1,
-          filters: { product_id:'',promoter_id:'',status:'',from:'',to:'' }, appliedFilters: {}, awardTotal:'0.00', now: Date.now(),
+          promoters: [], promoterPage:1,promoterTotal:0,promoterKeyword:'',promoterLoading:false,
+          invitedVisible:false,invitedRows:[],invitedPage:1,invitedTotal:0,invitedLoading:false,invitedPromoter:0,
+          promoterRateVisible:false,promoterRate:{promoter_id:0,new_ratio:'',renew_ratio:''},
+          canManagePromoters:false,linkDays:0,defaultLandingPath:'/regist.htm',linkPolicyDirty:false,
+          filters: { product_id:'',promoter_client_id:'',status:'',from:'',to:'' }, appliedFilters: {}, awardTotal:'0.00', now: Date.now(),
           catalogProducts: [], groups: [], catalogKeyword: '', catalogGroup: 0, catalogPage: 1, catalogTotal: 0,
           catalogLoading: false, selectedProducts: [], batchVisible: false, batch: { ratio:'',amount:'',renew_ratio:'',renew_amount:'',settlement:'' },
           featuredChoice: null, removeVisible: false, removeTarget: null,
@@ -31,6 +35,8 @@
           catalogColumns: columns(['select','选择'],['id','商品 ID'],['name','商品名称'],['group_name','商品分类'],['hidden','宿主状态'],['op','操作']),
           ruleColumns: columns(['product_id','商品 ID'],['product_name','商品名称'],['group_name','商品分类'],['ratio','新购比例 (%)'],['amount','新购最低金额'],['renew_ratio','续费比例 (%)'],['renew_amount','续费最低金额'],['settlement','结算方式'],['enabled','状态'],['op','操作']),
           featuredColumns: columns(['sort_order','顺序'],['product_name','商品'],['landing_path','站内落地页'],['op','操作']),
+          promoterColumns: columns(['client_id','用户 ID'],['username','名称'],['invites','受邀用户'],['orders','返佣记录'],['pending_amount','待确认'],['withdrawable_amount','可转余额'],['new_ratio','新购专属比例'],['renew_ratio','续费专属比例'],['op','操作']),
+          invitedColumns: columns(['client_id','受邀用户 ID'],['registered_at','注册时间'],['orders','返佣记录']),
           rewardColumns: columns(['order_id','订单'],['client_id','客户'],['promoter_id','推广者'],['product_id','商品'],['buy_amount','实付'],['awards_amount','佣金'],['refund_amount','退款'],['status','状态'],['due_time','预计确认']),
           holdColumns: columns(['order_id','订单'],['status','状态'],['reason','原因'],['review','操作']),
         };
@@ -42,7 +48,44 @@
       methods: {
         statusLabel(value) { return labels[value] || value; },
         reasonLabel(value) { return reasons[value] || value; },
-        changeTab(value) { if(value==='catalog')this.loadCatalog(1); },
+        changeTab(value) { if(value==='catalog')this.loadCatalog(1); if(value==='promoters')this.loadPromoters(1); },
+        async loadPromoters(page=1) {
+          this.promoterLoading=true;
+          try {
+            const data=await this.request('/promoters',undefined,{page:typeof page==='object'?page.current||page.page:page,keyword:this.promoterKeyword});
+            this.promoters=data.promoters||[];this.promoterPage=data.page;this.promoterTotal=data.total;
+          } catch(error) { this.error(error); }
+          finally { this.promoterLoading=false; }
+        },
+        showInvited(row) {
+          this.invitedPromoter=row.id;this.invitedVisible=true;this.loadInvited(1);
+        },
+        async loadInvited(page=1) {
+          this.invitedLoading=true;
+          try {
+            const data=await this.request('/invited',undefined,{promoter_id:this.invitedPromoter,page:typeof page==='object'?page.current||page.page:page});
+            this.invitedRows=data.invited||[];this.invitedPage=data.page;this.invitedTotal=data.total;
+          } catch(error) { this.error(error); }
+          finally { this.invitedLoading=false; }
+        },
+        editPromoterRate(row) {
+          this.promoterRate={promoter_id:row.id,new_ratio:row.new_ratio==null?'':row.new_ratio,renew_ratio:row.renew_ratio==null?'':row.renew_ratio};
+          this.promoterRateVisible=true;
+        },
+        async savePromoterRate({e}) {
+          if(e)e.preventDefault();
+          if(['new_ratio','renew_ratio'].some(k=>this.promoterRate[k]!=='' && (!/^\d+$/.test(String(this.promoterRate[k])) || Number(this.promoterRate[k])>100)))
+            return this.$message.error('专属比例须留空或填 0 至 100');
+          await this.save('/promoter-rate',{...this.promoterRate},'promoterRateVisible');
+          await this.loadPromoters(this.promoterPage);
+        },
+        saveLinkPolicy({e}) {
+          if(e)e.preventDefault();
+          if(!Number.isInteger(Number(this.linkDays)) || Number(this.linkDays)<0 || Number(this.linkDays)>3650)
+            return this.$message.error('链接有效天数须为 0 至 3650');
+          this.linkPolicyDirty=true;
+          this.save('/link-policy',{link_days:Number(this.linkDays),default_landing_path:this.defaultLandingPath});
+        },
         countdown(row) {
           if(row.status!=='Pending' || !Number(row.due_time))return '—';
           const seconds=Math.max(0,Number(row.due_time)-Math.floor(this.now/1000));
@@ -50,13 +93,13 @@
           return Math.floor(seconds/86400)+' 天 '+Math.floor((seconds%86400)/3600)+' 小时 '+Math.floor((seconds%3600)/60)+' 分';
         },
         applyFilters() {
-          if(['product_id','promoter_id'].some(k=>this.filters[k] && !/^\d+$/.test(String(this.filters[k]))))
+          if(['product_id','promoter_client_id'].some(k=>this.filters[k] && !/^\d+$/.test(String(this.filters[k]))))
             return this.$message.error('商品与推广者 ID 须为数字');
           this.appliedFilters={...this.filters};
           this.load(1,this.holdPage);
         },
         clearFilters() {
-          this.filters={ product_id:'',promoter_id:'',status:'',from:'',to:'' };
+          this.filters={ product_id:'',promoter_client_id:'',status:'',from:'',to:'' };
           this.appliedFilters={};
           this.load(1,this.holdPage);
         },
@@ -131,6 +174,11 @@
             if (version !== this.requestVersion) return;
             this.canEdit = !!data.can_edit;
             this.canReviewRenewal = !!data.can_review_renewal;
+            this.canManagePromoters = !!data.can_manage_promoters;
+            if(!this.linkPolicyDirty) {
+              this.linkDays=Number(data.link_days||0);
+              this.defaultLandingPath=data.default_landing_path||'/regist.htm';
+            }
             if(!this.confirmationDirty)this.freezeDays = Number(data.freeze_days);
             this.rules = data.rules || [];
             this.rewards = data.rewards || [];
@@ -152,11 +200,12 @@
           this.ruleVisible = true;
         },
         async save(path, values, close) {
-          if ((path === '/renewal' ? !this.canReviewRenewal : !this.canEdit) || this.saving) return;
+          if ((path === '/renewal' ? !this.canReviewRenewal : path === '/promoter-rate' ? !this.canManagePromoters : !this.canEdit) || this.saving) return;
           this.saving = true;
           try {
             const result = await this.request(path, values);
             if(path==='/confirmation')this.confirmationDirty=false;
+            if(path==='/link-policy')this.linkPolicyDirty=false;
             this.$message.success(path === '/renewal' && !result.accounted ? '履约凭据已记录，订单仍待核对' : '已保存');
             if (close) this[close] = false;
             await this.load();

@@ -45,10 +45,23 @@
         </t-select>
         <t-button v-if="canEdit" :disabled="!featuredChoice" @click="addFeatured">添加主打商品</t-button>
       </t-tab-panel>
+      <t-tab-panel value="promoters" label="推介人与受邀用户">
+        <div class="common-header top">
+          <t-input v-model="promoterKeyword" placeholder="推介人名称或用户 ID" @enter="loadPromoters(1)"></t-input>
+          <t-button @click="loadPromoters(1)">搜索</t-button>
+        </div>
+        <t-table row-key="id" :data="promoters" :columns="promoterColumns" :loading="promoterLoading" hover>
+          <template #op="{row}">
+            <t-button theme="default" variant="text" @click="showInvited(row)">受邀用户</t-button>
+            <t-button v-if="canManagePromoters" theme="default" variant="text" @click="editPromoterRate(row)">专属比例</t-button>
+          </template>
+        </t-table>
+        <div class="bottom-box"><com-pagination v-if="promoterTotal" :page="promoterPage" :total="promoterTotal" :limit="20" :page-size-options="[20]" @page-change="loadPromoters"></com-pagination></div>
+      </t-tab-panel>
       <t-tab-panel value="rewards" label="佣金记录">
         <div class="common-header top">
           <t-input v-model="filters.product_id" placeholder="商品 ID"></t-input>
-          <t-input v-model="filters.promoter_id" placeholder="推广者 ID"></t-input>
+          <t-input v-model="filters.promoter_client_id" placeholder="推介人用户 ID"></t-input>
           <t-select v-model="filters.status" placeholder="全部状态" clearable>
             <t-option value="" label="全部状态"></t-option><t-option value="Pending" label="待确认"></t-option>
             <t-option value="Active" label="已确认"></t-option><t-option value="Invalid" label="已失效"></t-option>
@@ -79,12 +92,18 @@
         <div class="bottom-box"><com-pagination v-if="holdTotal" :page="holdPage" :total="holdTotal" :limit="pageSize" :page-size-options="[pageSize]" @page-change="changeHoldPage"></com-pagination></div>
         <t-button v-if="canEdit" theme="default" @click="supplementVisible=true">原时快照补证</t-button>
       </t-tab-panel>
-      <t-tab-panel value="settings" label="确认期">
+      <t-tab-panel value="settings" label="全局设置">
         <t-form v-if="canEdit" label-width="120px" @submit="saveConfirmation">
           <t-form-item label="一次结算确认天数"><t-input-number v-model="freezeDays" @change="confirmationDirty=true" :disabled="saving" :min="30" :max="365"></t-input-number></t-form-item>
           <t-form-item><t-button type="submit" :loading="saving">保存确认期</t-button></t-form-item>
         </t-form>
         <t-alert v-else theme="info" message="当前账号没有修改权限"></t-alert>
+        <t-form v-if="canEdit" label-width="145px" @submit="saveLinkPolicy">
+          <t-form-item label="推广链接有效天数"><t-input-number v-model="linkDays" :min="0" :max="3650"></t-input-number></t-form-item>
+          <t-form-item><span>0 表示长期有效。修改后仅影响链接的后续访问，已有受邀关系和佣金保持。</span></t-form-item>
+          <t-form-item label="默认站内跳转"><t-input v-model="defaultLandingPath" placeholder="/regist.htm"></t-input></t-form-item>
+          <t-form-item><t-button type="submit" :loading="saving">保存链接配置</t-button></t-form-item>
+        </t-form>
       </t-tab-panel>
     </t-tabs>
   </t-card>
@@ -119,6 +138,18 @@
   </t-dialog>
   <t-dialog header="删除商品规则" :visible.sync="removeVisible" @confirm="removeRule" @cancel="removeVisible=false">
     <p>将停止商品 {{removeTarget && removeTarget.product_name}} 的后续返佣。已有订单佣金和付款时快照仍保留。</p>
+  </t-dialog>
+  <t-dialog header="推介人专属返佣比例" :visible.sync="promoterRateVisible" :footer="false" width="580px">
+    <t-alert theme="info" message="留空沿用商品规则。设为 0 表示该推介人对应业务不返佣。仅影响以后付款的订单。"></t-alert>
+    <t-form label-width="145px" @submit="savePromoterRate">
+      <t-form-item label="新购覆盖比例 (%)"><t-input v-model="promoterRate.new_ratio" placeholder="留空沿用商品规则"></t-input></t-form-item>
+      <t-form-item label="续费覆盖比例 (%)"><t-input v-model="promoterRate.renew_ratio" placeholder="留空沿用商品规则"></t-input></t-form-item>
+      <t-form-item><t-button type="submit" :loading="saving">保存专属比例</t-button></t-form-item>
+    </t-form>
+  </t-dialog>
+  <t-dialog header="受邀用户" :visible.sync="invitedVisible" :footer="false" width="700px">
+    <t-table row-key="client_id" :data="invitedRows" :columns="invitedColumns" :loading="invitedLoading" hover></t-table>
+    <com-pagination v-if="invitedTotal" :page="invitedPage" :total="invitedTotal" :limit="20" :page-size-options="[20]" @page-change="loadInvited"></com-pagination>
   </t-dialog>
   <t-dialog header="核对续费履约" :visible.sync="renewalVisible" :footer="false" width="580px">
     <t-alert theme="warning" :message="'订单 '+renewal.order_id+'。请先核实本单每个实例均已完成续期。确认后将复核付款和退款，符合条件即可入账。'"></t-alert>

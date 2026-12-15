@@ -1,7 +1,7 @@
 <?php
 namespace addon\six_recommend\controller;
 
-use addon\six_recommend\service\{Accounting,Catalog,Money,Personal,RenewalProof};
+use addon\six_recommend\service\{Accounting,Catalog,Money,Personal,Promoters,RenewalProof};
 use app\admin\model\AuthRuleModel;
 
 class AdminController extends \app\event\controller\PluginAdminBaseController
@@ -13,7 +13,7 @@ class AdminController extends \app\event\controller\PluginAdminBaseController
             $holdPage = max(1,min(10000,(int)request()->param('hold_page',1)));
             $filter=[
                 'product_id'=>self::integer(request()->param('product_id',0),0,2147483647),
-                'promoter_id'=>self::integer(request()->param('promoter_id',0),0,2147483647),
+                'promoter_client_id'=>self::integer(request()->param('promoter_client_id',0),0,2147483647),
                 'status'=>(string)request()->param('status',''),
                 'from'=>(string)request()->param('from',''),
                 'to'=>(string)request()->param('to',''),
@@ -30,6 +30,9 @@ class AdminController extends \app\event\controller\PluginAdminBaseController
             $overview = Accounting::overview($page, $holdPage,$filter);
             $overview['can_edit'] = self::allowed('saveRule') && self::allowed('saveConfirmation');
             $overview['can_review_renewal'] = self::allowed('reviewRenewal');
+            $overview['can_manage_promoters'] = self::allowed('setPromoterRate');
+            $overview['link_days'] = (int)Personal::setting('link_days');
+            $overview['default_landing_path'] = Personal::setting('default_landing_path') ?: '/regist.htm';
             return $overview;
         });
     }
@@ -123,6 +126,44 @@ class AdminController extends \app\event\controller\PluginAdminBaseController
             return Catalog::setFeatured(array_map(static function ($value) {
                 return self::integer($value,1,2147483647);
             },$ids));
+        });
+    }
+
+    public function promoters()
+    {
+        return $this->withAdmin('overview',static function () {
+            $keyword=trim((string)request()->param('keyword',''));
+            if (mb_strlen($keyword)>80) throw new \InvalidArgumentException('搜索词过长');
+            return Promoters::list($keyword,self::integer(request()->param('page',1),1,10000));
+        });
+    }
+
+    public function invited()
+    {
+        return $this->withAdmin('overview',static function () {
+            return Promoters::invited(self::integer(request()->param('promoter_id'),1,2147483647),
+                self::integer(request()->param('page',1),1,10000));
+        });
+    }
+
+    public function setPromoterRate()
+    {
+        return $this->withAdmin('setPromoterRate',static function () {
+            $parse=static function ($name) {
+                $value=request()->param($name);
+                return $value===null || $value==='' ? null : self::integer($value,0,100);
+            };
+            return Promoters::saveRate(self::integer(request()->param('promoter_id'),1,2147483647),
+                $parse('new_ratio'),$parse('renew_ratio'));
+        });
+    }
+
+    public function linkPolicy()
+    {
+        return $this->withAdmin('saveConfirmation',static function () {
+            $path=request()->param('default_landing_path');
+            if (!is_string($path)) throw new \InvalidArgumentException('默认落地页路径无效');
+            return Personal::saveLinkPolicy(self::integer(request()->param('link_days'),0,3650),$path);
         });
     }
 
