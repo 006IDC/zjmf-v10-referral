@@ -181,6 +181,11 @@ class AdminController extends \app\event\controller\PluginAdminBaseController
                 $policy[$field]=in_array($field,['join_bonus_enabled','withdraw_enabled'],true)
                     ? self::integer($value,0,1) : $value;
             }
+            foreach (['exclude_discounted','exclude_other_owner'] as $field) {
+                if (array_key_exists($field,request()->param())) {
+                    $policy[$field]=self::integer(request()->param($field),0,1);
+                }
+            }
             return Personal::saveFinancialPolicy($policy);
         });
     }
