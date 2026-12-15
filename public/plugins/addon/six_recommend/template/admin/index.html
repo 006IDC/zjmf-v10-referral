@@ -2,8 +2,10 @@
   <com-config><t-card class="list-card-container">
     <t-tabs v-model="tab">
       <t-tab-panel value="rules" label="商品规则">
+        <t-alert v-if="rules.some(r => !r.settlement)" theme="warning" message="请逐项编辑未确认的商品规则，选择结算方式后再接收订单。"></t-alert>
         <div class="common-header top"><t-button v-if="canEdit" @click="editRule()">添加规则</t-button></div>
         <t-table row-key="product_id" :data="rules" :columns="ruleColumns" :loading="loading" hover>
+          <template #settlement="{row}">{{row.settlement==='daily'?'按日结算':row.settlement==='once'?'确认期后一次结算':'请编辑确认'}}</template>
           <template #op="{row}"><t-button v-if="canEdit" theme="default" variant="text" @click="editRule(row)">编辑</t-button></template>
         </t-table>
       </t-tab-panel>
@@ -17,6 +19,10 @@
         <t-alert theme="warning" message="缺少原时资料时维持待核，不能按当前规则补佣。"></t-alert>
         <t-table row-key="order_id" :data="holds" :columns="holdColumns" :loading="loading" hover>
           <template #status="{row}">{{statusLabel(row.status)}}</template>
+          <template #review="{row}">
+            <t-button v-if="canReviewRenewal && row.type==='renew' && ['renewal_fulfilment_pending','official_payment_evidence_missing','historical_snapshot_missing'].includes(row.reason)" theme="default" variant="text" @click="reviewRenewal(row)">核对履约</t-button>
+            <span v-else>—</span>
+          </template>
           <template #reason="{row}">{{reasonLabel(row.reason)}}</template>
         </t-table>
         <div class="bottom-box"><com-pagination v-if="holdTotal" :page="holdPage" :total="holdTotal" :limit="pageSize" :page-size-options="[pageSize]" @page-change="changeHoldPage"></com-pagination></div>
@@ -24,7 +30,7 @@
       </t-tab-panel>
       <t-tab-panel value="settings" label="确认期">
         <t-form v-if="canEdit" label-width="120px" @submit="saveConfirmation">
-          <t-form-item label="确认天数"><t-input-number v-model="freezeDays" @change="confirmationDirty=true" :disabled="saving" :min="30" :max="365"></t-input-number></t-form-item>
+          <t-form-item label="一次结算确认天数"><t-input-number v-model="freezeDays" @change="confirmationDirty=true" :disabled="saving" :min="30" :max="365"></t-input-number></t-form-item>
           <t-form-item><t-button type="submit" :loading="saving">保存确认期</t-button></t-form-item>
         </t-form>
         <t-alert v-else theme="info" message="当前账号没有修改权限"></t-alert>
@@ -33,12 +39,27 @@
   </t-card>
   <t-dialog header="商品返佣规则" :visible.sync="ruleVisible" :footer="false" width="620px">
     <t-form label-width="160px" @submit="saveRule">
+      <t-form-item label="佣金结算方式">
+        <t-select v-model="rule.settlement" placeholder="请选择结算方式">
+          <t-option value="once" label="确认期后一次结算"></t-option>
+          <t-option value="daily" label="按服务期逐日结算"></t-option>
+        </t-select>
+      </t-form-item>
+      <t-form-item label="结算说明" v-if="rule.settlement==='daily'"><span>按服务期逐日确认，不使用一次结算确认期。</span></t-form-item>
       <t-form-item label="商品 ID"><t-input v-model="rule.product_id" type="number"></t-input></t-form-item>
       <t-form-item label="新购返佣比例 (%)"><t-input v-model="rule.ratio" type="number"></t-input></t-form-item>
       <t-form-item label="新购最低付款金额"><t-input v-model="rule.amount"></t-input></t-form-item>
       <t-form-item label="续费返佣比例 (%)"><t-input v-model="rule.renew_ratio" type="number"></t-input></t-form-item>
       <t-form-item label="续费最低付款金额"><t-input v-model="rule.renew_amount"></t-input></t-form-item>
       <t-form-item><t-button type="submit" :loading="saving">保存商品规则</t-button></t-form-item>
+    </t-form>
+  </t-dialog>
+  <t-dialog header="核对续费履约" :visible.sync="renewalVisible" :footer="false" width="580px">
+    <t-alert theme="warning" :message="'订单 '+renewal.order_id+'。请先核实本单每个实例均已完成续期。确认后将复核付款和退款，符合条件即可入账。'"></t-alert>
+    <t-form label-width="140px" @submit="saveRenewal">
+      <t-form-item label="履约凭据编号"><t-input v-model="renewal.evidence_ref" placeholder="可回查的服务日志编号或上游续费单号" :maxlength="200"></t-input></t-form-item>
+      <t-form-item label="核对说明"><t-textarea v-model="renewal.note" :maxlength="500"></t-textarea></t-form-item>
+      <t-form-item><t-button type="submit" :loading="saving">确认本单已续期</t-button></t-form-item>
     </t-form>
   </t-dialog>
   <t-dialog header="原时返佣快照补证" :visible.sync="supplementVisible" :footer="false" width="700px">

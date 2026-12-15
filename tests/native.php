@@ -41,14 +41,12 @@ $_SERVER['REMOTE_ADDR'] = '192.0.2.40';
 unset($_SERVER['SERVER_ADDR']);
 mkdir(WEB_ROOT.'plugins/addon',0700,true);
 symlink(dirname(__DIR__).'/public/plugins/addon/six_recommend',WEB_ROOT.'plugins/addon/six_recommend');
-if (!is_file($official.'/public/plugins/addon/idcsmart_refund/IdcsmartRefund.php')) {
-    throw new RuntimeException('Official IdcsmartRefund addon source is required for the disabled-Day fixture');
+$withAddons=getenv('REFERRAL_TEST_ADDONS')==='1';
+if ($withAddons) {
+    foreach (['idcsmart_refund','idcsmart_renew'] as $name) {
+        symlink($official.'/public/plugins/addon/'.$name,WEB_ROOT.'plugins/addon/'.$name);
+    }
 }
-if (!is_file($official.'/public/plugins/addon/idcsmart_renew/model/IdcsmartRenewModel.php')) {
-    throw new RuntimeException('Official IdcsmartRenew model source is required for renewal evidence');
-}
-symlink($official.'/public/plugins/addon/idcsmart_refund',WEB_ROOT.'plugins/addon/idcsmart_refund');
-symlink($official.'/public/plugins/addon/idcsmart_renew',WEB_ROOT.'plugins/addon/idcsmart_renew');
 foreach (['admin'=>DIR_ADMIN,'clientarea'=>'clientarea'] as $from=>$to) {
     $languageRoot = $official.'/public/'.$from.'/language';
     if (!is_file($languageRoot.'/zh-cn.php')) {
@@ -62,8 +60,8 @@ require $official.'/app/common.php';
 $loader = require $official.'/vendor/autoload.php';
 $loader->setPsr4('app\\',$official.'/app');
 $loader->setPsr4('addon\\six_recommend\\',WEB_ROOT.'plugins/addon/six_recommend/');
-$loader->setPsr4('addon\\idcsmart_refund\\',WEB_ROOT.'plugins/addon/idcsmart_refund/');
-$loader->setPsr4('addon\\idcsmart_renew\\',WEB_ROOT.'plugins/addon/idcsmart_renew/');
+if ($withAddons) $loader->setPsr4('addon\\idcsmart_refund\\',WEB_ROOT.'plugins/addon/idcsmart_refund/');
+if ($withAddons) $loader->setPsr4('addon\\idcsmart_renew\\',WEB_ROOT.'plugins/addon/idcsmart_renew/');
 $app = new think\App($fixture);
 $initializers = new ReflectionProperty(think\App::class,'initializers');
 $initializers->setAccessible(true);
@@ -142,6 +140,13 @@ verified((string)Db::query('SELECT DATABASE() AS name')[0]['name']===$database
     'isolated database without previous fixtures');
 $app->http->name('admin');
 fixtureRequest([],[],0,1);
+if (!$withAddons) {
+    verified(!Db::name('plugin')->whereIn('name',['IdcsmartRenew','IdcsmartRefund'])->count()
+        && !Db::query("SHOW TABLES LIKE 'idcsmart_addon_idcsmart_renew%'")
+        && !Db::query("SHOW TABLES LIKE 'idcsmart_addon_idcsmart_refund%'")
+        && !file_exists(WEB_ROOT.'plugins/addon/idcsmart_renew') && !file_exists(WEB_ROOT.'plugins/addon/idcsmart_refund'),
+        'no renewal or refund provider registration, private tables or source in plugin root');
+}
 $native = new PluginModel();
 $pluginArgs = ['name'=>'SixRecommend','module'=>'addon'];
 $result = $native->install($pluginArgs);
@@ -150,7 +155,7 @@ $hooks = Db::name('plugin_hook')->where('plugin','SixRecommend')->column('name')
 sort($hooks);
 verified($hooks===['after_client_register','after_host_refund','after_order_create','after_order_refund','before_order_apply_credit',
     'before_order_pay','five_minute_cron','order_paid','recommend_renew_order_paid'],'exact native hook roster');
-verified((require WEB_ROOT.'plugins/addon/six_recommend/route.php')===1 && count(Route::getRuleList())===8,'official router registered every endpoint');
+verified((require WEB_ROOT.'plugins/addon/six_recommend/route.php')===1 && count(Route::getRuleList())===9,'official router registered every endpoint');
 
 $app->http->name('home');
 $plugin = new SixRecommend();
@@ -183,7 +188,7 @@ $plugin->afterClientRegister(['id'=>103]);
 verified(!Db::name(Schema::name('invite'))->where('client_id',103)->count(),'consumed invitation does not bind another client in the same browser');
 
 seed('product',['id'=>140,'name'=>'Synthetic service']);
-seed(Schema::name('product'),['product_id'=>140,'ratio'=>10,'amount'=>'0.00','renew_ratio'=>4,'renew_amount'=>'0.00']);
+Personal::saveRule(['product_id'=>140,'settlement'=>'once','ratio'=>10,'amount'=>'0.00','renew_ratio'=>4,'renew_amount'=>'0.00']);
 orderSample(201,102,'new');
 $plugin->beforeOrderApplyCredit(['id'=>201]);
 Db::name(Schema::name('product'))->where('product_id',140)->update(['ratio'=>20]);
@@ -334,20 +339,48 @@ verified((int)$ordinaryReward['installment_enabled']===0
     && !($ordinaryRule['installments']??true),
     'new non-daily purchase has a single settlement snapshot without monthly installments');
 
-orderSample(204,102,'renew');
+function renewalSample(int $id,int $hostId): void
+{
+    orderSample($id,102,'renew');
+    $begin=strtotime('tomorrow');
+    seed('host',['id'=>$hostId,'order_id'=>203,'client_id'=>102,'product_id'=>140,'name'=>'Synthetic renewal',
+        'status'=>'Active','is_delete'=>0,'billing_cycle_time'=>2592000,'due_time'=>$begin]);
+    Db::name('order_item')->where('id',$id)->update(['host_id'=>$hostId,
+        'description'=>'Service '.date('Y/m/d',$begin).'-'.date('Y/m/d',$begin+2592000)]);
+}
+renewalSample(204,204);
 $plugin->beforeOrderApplyCredit(['id'=>204]);
 markPaid(204);
 $plugin->orderPaid(['id'=>204]);
 verified(!reward(204),'the generic paid hook cannot award a renewal');
-seed('addon_idcsmart_renew',['id'=>204,'client_id'=>102,'host_id'=>70,'status'=>'Completed']);
-$renewModel = addon\idcsmart_renew\model\IdcsmartRenewModel::class;
-verified(realpath((new ReflectionClass($renewModel))->getFileName()) ===
-    realpath($official.'/public/plugins/addon/idcsmart_renew/model/IdcsmartRenewModel.php')
-    && $renewModel::where('id',204)->where('client_id',102)->where('host_id',70)->value('status') === 'Completed',
-    'official renewal model supplies the same linked completion evidence');
-hook('recommend_renew_order_paid',['id'=>204]);
-verified(Money::cents(reward(204)['awards_amount']??'0.00')===348,'official renewal completion pays the 4% renewal rate');
-
+verified(Db::name(Schema::name('paid_intent'))->where('order_id',204)->value('reason')==='renewal_fulfilment_pending',
+    'generic receipt retains payment-time commissions while waiting for renewal');
+$app->http->name('admin');
+$review204=['_plugin'=>'six_recommend','_controller'=>'admin','_action'=>'reviewRenewal','order_id'=>204,
+    'evidence_ref'=>'service-receipt-204','note'=>'matched service renewal period against order 204'];
+fixtureRequest([],$review204,0,1);
+$reviewer=new AdminController($app);
+verified($reviewer->reviewRenewal()->getData()['status']===400 && !reward(204),'review with unchanged expiry cannot settle');
+Db::name('host')->where('id',204)->update(['due_time'=>strtotime('tomorrow')+2592000,'client_id'=>103]);
+verified($reviewer->reviewRenewal()->getData()['status']===400 && !reward(204),'wrong renewal owner cannot settle');
+Db::name('host')->where('id',204)->update(['client_id'=>102,'product_id'=>999]);
+verified($reviewer->reviewRenewal()->getData()['status']===400 && !reward(204),'wrong renewal product cannot settle');
+Db::name('host')->where('id',204)->update(['product_id'=>140]);
+$description=Db::name('order_item')->where('id',204)->value('description');
+Db::name('order_item')->where('id',204)->update(['description'=>'different term']);
+verified($reviewer->reviewRenewal()->getData()['status']===400 && !reward(204),'altering a paid renewal period blocks confirmation');
+Db::name('order_item')->where('id',204)->update(['description'=>$description]);
+Accounting::retryPaid();
+verified(!reward(204),'expiry alone cannot prove which payment fulfilled');
+if ($withAddons) {
+    seed('addon_idcsmart_renew',['id'=>204,'client_id'=>102,'host_id'=>204,'status'=>'Completed']);
+    verified((new addon\idcsmart_renew\IdcsmartRenew())->orderPaid(['id'=>204])===true,
+        'official completion dispatcher replays an already fulfilled renewal');
+} else {
+    verified($reviewer->reviewRenewal()->getData()['status']===200,'administrator verifies the independent renewal against its service evidence');
+}
+verified(Money::cents(reward(204)['awards_amount']??'0.00')===348,'verified fulfilment with matching host pays the 4% renewal rate');
+$app->http->name('home');
 fixtureRequest([],['_plugin'=>'six_recommend','_controller'=>'referral','_action'=>'overview'],104);
 $customer = new ReferralController($app);
 $own = $customer->overview()->getData()['data'];
@@ -364,7 +397,7 @@ verified($customer->overview()->getData()['data']['total']===0,'another inviter 
 
 $app->http->name('admin');
 fixtureRequest([],['_plugin'=>'six_recommend','_controller'=>'admin','_action'=>'saveRule',
-    'product_id'=>'140','ratio'=>'17','amount'=>'5.00','renew_ratio'=>'8','renew_amount'=>'2.00'],0,1);
+    'product_id'=>'140','ratio'=>'17','amount'=>'5.00','renew_ratio'=>'8','renew_amount'=>'2.00','settlement'=>'daily'],0,1);
 $admin = new AdminController($app);
 verified($admin->saveRule()->getData()['status']===200
     && (int)Db::name(Schema::name('product'))->where('product_id',140)->value('ratio')===17,
@@ -373,45 +406,15 @@ fixtureRequest([],[],0,9991);
 $limited = (new ReflectionClass(AdminController::class))->newInstanceWithoutConstructor();
 verified($limited->saveRule()->getData()['status']===404,'administrator without plugin permissions cannot edit commission rules');
 
-// A retained native Day rule remains material when the refund addon is disabled.
+verified($limited->reviewRenewal()->getData()['status']===404,'renewal proof requires separate permission');
 $app->http->name('admin');
 fixtureRequest([],[],0,1);
 $refundArgs=['name'=>'IdcsmartRefund','module'=>'addon'];
-$refundClass=get_plugin_class('IdcsmartRefund','addon');
-verified(class_exists($refundClass)
-    && realpath((new ReflectionClass($refundClass))->getFileName())===realpath($official.'/public/plugins/addon/idcsmart_refund/IdcsmartRefund.php'),
-    'native refund addon resolves to the exact official source');
-if (Db::name('plugin')->where('module','addon')->where('name','IdcsmartRefund')->find()) {
-    $refundResult=(new PluginModel())->uninstall($refundArgs);
-    verified($refundResult['status']===200,'native refund addon fixture reset: '.($refundResult['msg']??''));
+if ($withAddons) {
+    verified(Db::name('plugin')->where('name','IdcsmartRefund')->count()===1
+        && Db::name('plugin')->where('name','IdcsmartRenew')->count()===1,'both native addons registered');
+    verified((new PluginModel())->status($refundArgs+['status'=>0])['status']===200,'disable refund provider');
 }
-$refundResult=(new PluginModel())->install($refundArgs);
-verified($refundResult['status']===200,'native refund addon installs its rule table: '.($refundResult['msg']??''));
-$refundRow=Db::name('plugin')->where('module','addon')->where('name','IdcsmartRefund')->find();
-verified($refundRow && (int)$refundRow['id']>0 && (int)$refundRow['status']===1
-    && Db::name('plugin')->where('module','addon')->where('name','SixRecommend')->count()===1,
-    'native refund addon has its own installed plugin row beside referral');
-seed('addon_idcsmart_refund',['id'=>991,'refund_record_id'=>1,'client_id'=>102,'host_id'=>70,
-    'status'=>'Refund','base_amount'=>'17.49','service_fee'=>'1.23','amount'=>'16.26']);
-$refundModel = addon\idcsmart_refund\model\IdcsmartRefundModel::class;
-$linkedRefund = $refundModel::where('refund_record_id',1)->find();
-verified(realpath((new ReflectionClass($refundModel))->getFileName()) ===
-    realpath($official.'/public/plugins/addon/idcsmart_refund/model/IdcsmartRefundModel.php')
-    && $linkedRefund && $linkedRefund['status'] === 'Refund'
-    && (int)$linkedRefund['host_id'] === 70 && (int)$linkedRefund['client_id'] === 102
-    && Money::cents($linkedRefund['base_amount']) === 1749
-    && Money::cents($linkedRefund['service_fee']) === 123
-    && Money::cents($linkedRefund['amount']) === 1626,
-    'official refund model preserves the linked refund amount and service fee');
-Db::name('addon_idcsmart_refund')->where('id',991)->delete();
-$refundResult=(new PluginModel())->status($refundArgs+['status'=>0]);
-verified($refundResult['status']===200,'native refund addon can be disabled with its rules retained: '.($refundResult['msg']??''));
-seed('addon_idcsmart_refund_product',['product_id'=>140,'rule'=>'Day']);
-$refundProductModel = addon\idcsmart_refund\model\IdcsmartRefundProductModel::class;
-verified(realpath((new ReflectionClass($refundProductModel))->getFileName()) ===
-    realpath($official.'/public/plugins/addon/idcsmart_refund/model/IdcsmartRefundProductModel.php')
-    && $refundProductModel::where('product_id',140)->value('rule') === 'Day',
-    'official refund product model retains the disabled addon Day rule');
 $app->http->name('home');
 fixtureRequest([],[],102);
 orderSample(214,102,'new');
@@ -427,55 +430,42 @@ Accounting::retryPaid();
 $dailyIntent=Db::name(Schema::name('paid_intent'))->where('order_id',214)->find();
 $dailyPayload=json_decode((string)($dailyIntent['payload_json']??''),true);
 $dailyRule=json_decode((string)($dailyPayload['rewards'][0]['reward']['rule_snapshot']??''),true);
-verified(!reward(214) && ($dailyIntent['status']??'')==='Hold'
-    && ($dailyPayload['rewards'][0]['reward']['installment_enabled']??0)===1
-    && ($dailyRule['settlement']??'')==='daily',
-    'disabled refund addon keeps a paid Day product on hold with its original installment snapshot');
-Db::name('addon_idcsmart_refund_product')->where('product_id',140)->delete();
+verified(reward(214) && $dailyIntent['status']==='Done' && $dailyRule['settlement']==='daily'
+    && $dailyRule['settlement_source']==='product_rule'
+    && Db::name(Schema::name('installment'))->where('recommend_id',reward(214)['id'])->count()===30,
+    'daily commission comes from the saved product rule without a refund provider');
+$once=['product_id'=>140,'settlement'=>'once','ratio'=>17,'amount'=>'5.00','renew_ratio'=>8,'renew_amount'=>'2.00'];
+Personal::saveRule($once);
 orderSample(215,102,'new');
 $plugin->beforeOrderApplyCredit(['id'=>215]);
 markPaid(215);
 $plugin->orderPaid(['id'=>215]);
 Accounting::retryPaid();
 verified(Money::cents(reward(215)['awards_amount']??'0.00')===1482,
-    'disabled refund addon still permits a product without a Day rule');
-
-$app->http->name('admin');
-fixtureRequest([],[],0,1);
-verified((new PluginModel())->status($refundArgs+['status'=>1])['status']===200,
-    'native refund addon can resume after a disabled interval');
-$app->http->name('home');
-fixtureRequest([],[],102);
-Accounting::retryPaid();
+    'a rule change applies only to subsequent purchases');
+if ($withAddons) {
+    $app->http->name('admin');
+    fixtureRequest([],[],0,1);
+    verified((new PluginModel())->status($refundArgs+['status'=>1])['status']===200,'enable refund provider');
+    $app->http->name('home');
+    fixtureRequest([],[],102);
+}
 $dailyReward=reward(214);
 verified($dailyReward && (int)$dailyReward['installment_enabled']===1
     && Db::name(Schema::name('paid_intent'))->where('order_id',214)->value('status')==='Done',
-    'restored refund addon settles the original daily snapshot once');
+    'daily reward retains its original schedule after a rule edit');
 $firstPeriod=Db::name(Schema::name('installment'))->where('recommend_id',$dailyReward['id'])->order('id')->find();
 Db::name(Schema::name('installment'))->where('id',$firstPeriod['id'])->update(['due_time'=>time()-1]);
 Db::name(Schema::name())->where('id',$dailyReward['id'])->update(['due_time'=>time()-1]);
-$app->http->name('admin');
-fixtureRequest([],[],0,1);
-verified((new PluginModel())->status($refundArgs+['status'=>0])['status']===200,
-    'native refund addon can be disabled again after a daily reward exists');
-$app->http->name('home');
-fixtureRequest([],[],102);
+$case=['id'=>33,'host_id'=>214,'order_id'=>214,'client_id'=>102,'refund_type'=>'addon','status'=>'Pending',
+    'create_time'=>time(),'refund_time'=>0,'amount'=>'16.26','refund_credit'=>'10.00','refund_gateway'=>'6.26'];
+seed('refund_record',$case);
 Db::name(Schema::name())->where('order_id',215)->update(['due_time'=>time()-1]);
 Accounting::dailyCron();
 verified(Db::name(Schema::name('installment'))->where('id',$firstPeriod['id'])->value('status')==='Pending'
     && Db::name(Schema::name())->where('order_id',215)->value('status')==='Active',
-    'disabled refund addon pauses only the daily installment while a normal commission matures');
-$creditBefore=Money::cents(Db::name('client')->where('id',104)->value('credit'));
-CreditTransfers::transfer(104,'0.01',str_repeat('b',32));
-verified(Money::cents(Db::name('client')->where('id',104)->value('credit'))===$creditBefore+1
-    && Db::name(Schema::name('installment'))->where('id',$firstPeriod['id'])->value('status')==='Pending',
-    'confirmed normal commission can transfer while the unrelated daily installment stays pending');
-$app->http->name('admin');
-fixtureRequest([],[],0,1);
-verified((new PluginModel())->status($refundArgs+['status'=>1])['status']===200,
-    'native refund addon re-enables for daily settlement');
-$app->http->name('home');
-fixtureRequest([],[],102);
+    'a pending host refund pauses the affected daily installment while a normal commission matures');
+Db::name('refund_record')->where('id',33)->update(['status'=>'Reject']);
 Accounting::dailyCron();
 $released=Db::name(Schema::name('installment'))->where('id',$firstPeriod['id'])->find();
 Accounting::dailyCron();
@@ -490,30 +480,102 @@ $secondPeriod=Db::name(Schema::name('installment'))->where('recommend_id',$daily
 $originalDailySnapshot=Db::name(Schema::name())->where('id',$dailyReward['id'])->value('rule_snapshot');
 Db::name(Schema::name('installment'))->where('id',$secondPeriod['id'])->update(['due_time'=>time()-1]);
 Db::name(Schema::name())->where('id',$dailyReward['id'])->update(['due_time'=>time()-1]);
-$app->http->name('admin');
-fixtureRequest([],[],0,1);
-verified((new PluginModel())->uninstall($refundArgs)['status']===200,
-    'official refund addon uninstall removes its future product rules');
-$app->http->name('home');
-fixtureRequest([],[],102);
-Accounting::dailyCron();
-verified(Db::name(Schema::name('installment'))->where('id',$secondPeriod['id'])->value('status')==='Pending'
-    && Db::name(Schema::name())->where('id',$dailyReward['id'])->value('rule_snapshot')===$originalDailySnapshot
-    && (int)Db::name(Schema::name())->where('id',$dailyReward['id'])->value('installment_enabled')===1,
-    'uninstalled refund addon pauses existing daily rows without changing their original settlement');
-$app->http->name('admin');
-fixtureRequest([],[],0,1);
-verified((new PluginModel())->install($refundArgs)['status']===200,
-    'official refund addon reinstall restores the verified release dependency');
-$app->http->name('home');
-fixtureRequest([],[],102);
+if ($withAddons) {
+    $app->http->name('admin');
+    fixtureRequest([],[],0,1);
+    verified((new PluginModel())->uninstall($refundArgs)['status']===200,'official refund provider uninstalled');
+    $app->http->name('home');
+    fixtureRequest([],[],102);
+}
 Accounting::dailyCron();
 Accounting::dailyCron();
 verified(Db::name(Schema::name('installment'))->where('id',$secondPeriod['id'])->value('status')==='Active'
     && Db::name(Schema::name('installment'))->where('recommend_id',$dailyReward['id'])->where('status','Active')->count()===2
     && Db::name(Schema::name())->where('id',$dailyReward['id'])->value('rule_snapshot')===$originalDailySnapshot,
-    'reinstalled refund addon resumes the original daily schedule once without a replacement rule');
+    'daily settlement continues without provider or private tables and uses original terms');
+seed('refund_record',array_replace($case,['id'=>34,'status'=>'Refunded','refund_time'=>time(),'client_id'=>103]));
+verified(!\addon\six_recommend\service\Refunds::refreshReward($dailyReward['id']),'mismatched refund owner is held');
+Db::name('refund_record')->where('id',34)->update(['client_id'=>102,'refund_gateway'=>'0.00']);
+verified(!\addon\six_recommend\service\Refunds::refreshReward($dailyReward['id']),'inconsistent channel split is held');
+Db::name('refund_record')->where('id',34)->update(['refund_gateway'=>'6.26']);
+$plugin->afterHostRefund(['host_id'=>214]);
+$plugin->afterHostRefund(['host_id'=>214]);
+verified(Money::cents(reward(214)['refund_amount'])===1626,'repeated host refund reconciles actual Core payout exactly once');
 
+renewalSample(216,216);
+if ($withAddons) {
+    seed('addon_idcsmart_renew',['id'=>216,'client_id'=>102,'host_id'=>216,'status'=>'Pending',
+        'new_billing_cycle_time'=>2592000,'new_billing_cycle'=>'30 days','new_billing_cycle_amount'=>'87.23','create_time'=>time()]);
+}
+Db::name('client')->where('id',102)->update(['credit'=>'200.00']);
+$result=(new app\common\model\OrderTmpModel())->pay(['id'=>216,'gateway'=>'credit']);
+if ($result['status']!==200 || !Db::name(Schema::name('paid_intent'))->where('order_id',216)->count()) {
+    throw new RuntimeException('Renewal fixture payment: '.($result['msg']??'missing result').' '.Db::name('order')->where('id',216)->value('status'));
+}
+if ($withAddons) {
+    Accounting::retryPaid();
+    verified(Db::name('addon_idcsmart_renew')->where('id',216)->value('status')==='Completed'
+        && (int)Db::name('host')->where('id',216)->value('due_time')>=strtotime('tomorrow')+2592000
+        && Money::cents(reward(216)['awards_amount']??'0.00')===697,'native renewal provider extends the service and pays 8 percent once');
+    $app->http->name('admin');
+    fixtureRequest([],[],0,1);
+} else {
+verified($result['status']===200 && !reward(216)
+    && Db::name(Schema::name('paid_intent'))->where('order_id',216)->value('reason')==='renewal_fulfilment_pending',
+    'native balance payment captures a renewal but never performs service or pays out on its own');
+Personal::saveRule(array_replace($once,['renew_ratio'=>99]));
+$app->http->name('admin');
+$params=['_plugin'=>'six_recommend','_controller'=>'admin','_action'=>'reviewRenewal','order_id'=>216,
+    'evidence_ref'=>'fixture-service-216','note'=>'checked all host dates against invoice'];
+fixtureRequest([],$params,0,1);
+$admin=new AdminController($app);
+verified($admin->reviewRenewal()->getData()['status']===400 && !reward(216),'review cannot bypass unextended service');
+Db::name('host')->where('id',216)->update(['due_time'=>strtotime('tomorrow')+2592000]);
+verified($admin->reviewRenewal()->getData()['status']===200 && Money::cents(reward(216)['awards_amount']??'0.00')===697,
+    'manual renewal review without provider uses original 8 percent rate');
+verified($admin->reviewRenewal()->getData()['status']===200
+    && Db::name(Schema::name('renewal_proof'))->where('order_id',216)->where('actor_id',1)->count()===1
+    && Db::name(Schema::name())->where('order_id',216)->count()===1,'review replays cannot duplicate proof or reward');
+}
+$creditBefore=Money::cents(Db::name('client')->where('id',104)->value('credit'));
+CreditTransfers::transfer(104,'0.01',str_repeat('b',32));
+verified(Money::cents(Db::name('client')->where('id',104)->value('credit'))===$creditBefore+1,
+    'confirmed commission transfers after Core refund reconciliation');
+if ($withAddons) {
+    verified((new PluginModel())->install($refundArgs)['status']===200,'reinstall optional refund addon');
+    Accounting::dailyCron();
+    verified(Db::name(Schema::name('installment'))->where('recommend_id',$dailyReward['id'])->where('status','Active')->count()===2,
+        'reinstallation of refund provider never duplicates daily payments');
+}
+
+Event::listen('after_order_refund',[$plugin,'afterOrderRefund']);
+$applied=(new app\common\model\OrderModel())->orderRefund(['id'=>203,'type'=>'credit','amount'=>'10.00','host_id'=>203]);
+verified($applied['status']===200,'Core created a pending order refund '.($applied['msg']??''));
+$pending=Db::name('refund_record')->where('order_id',203)->where('status','Pending')->find();
+verified($pending && !\addon\six_recommend\service\Refunds::refreshOrder(203)
+    && Money::cents(reward(203)['refund_amount'])===0,'pending Core refund holds the original commission');
+$result=(new app\common\model\RefundRecordModel())->pendingRefundRecord($pending['id']);
+verified($result['status']===200 && Money::cents(reward(203)['refund_amount'])===1000
+    && Money::cents(reward(203)['awards_amount'])===1544,'Core credit refund approval updates reward from 17.44 to 15.44 '.($result['msg']??''));
+$plugin->afterOrderRefund(['id'=>203]);
+verified(Money::cents(reward(203)['awards_amount'])===1544,'duplicate native refund notification is idempotent');
+verified((new PluginModel())->status($pluginArgs+['status'=>0])['status']===200,'disable after independent accounting');
+verified((new PluginModel())->status($pluginArgs+['status'=>1])['status']===200,'resume after independent accounting');
+verified((new PluginModel())->uninstall($pluginArgs)['status']===200,'uninstall after independent accounting');
+verified((new PluginModel())->install($pluginArgs)['status']===200 && Money::cents(reward(203)['awards_amount'])===1544
+    && Db::name(Schema::name('renewal_proof'))->where('order_id',216)->count()===1,
+    'same-site reinstall retains both ledger and renewal evidence');
+$app->http->name('home');
+fixtureRequest([],[],102);
+Personal::saveRule(array_replace($once,['renew_ratio'=>0]));
+renewalSample(218,218);
+$plugin->beforeOrderApplyCredit(['id'=>218]);
+markPaid(218);
+$plugin->orderPaid(['id'=>218]);
+verified(!reward(218) && Db::name(Schema::name('paid_intent'))->where('order_id',218)->value('status')==='Done',
+    'no manual review queue for a zero-commission renewal');
+$app->http->name('admin');
+fixtureRequest([],[],0,1);
 // Older pending rows must remain reachable without moving the commission page.
 for ($index=1;$index<=51;$index++) {
     seed(Schema::name('paid_intent'),['order_id'=>900000+$index,'type'=>'new','status'=>$index%2?'Hold':'Retry',
@@ -526,6 +588,8 @@ foreach ([1,2,3,999] as $requestedPage) {
     fixtureRequest([],['_plugin'=>'six_recommend','_controller'=>'admin','_action'=>'overview',
         'page'=>1,'hold_page'=>$requestedPage],0,1);
     $data=(new AdminController($app))->overview()->getData()['data'];
+    verified(($data['rules'][0]['settlement']??'')==='once' && $data['can_review_renewal']===true,
+        'admin reads back the saved settlement mode and renewal review permission');
     verified($data['hold_page']===$holdPage && $data['hold_total']===$pendingCount
         && $data['total']===$rewardCount && $data['page']===1
         && count($data['holds'])===min(25,$pendingCount-25*($holdPage-1))

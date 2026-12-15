@@ -1,8 +1,6 @@
 <?php
 namespace addon\six_recommend\service;
 
-use addon\idcsmart_refund\model\IdcsmartRefundProductModel;
-use addon\idcsmart_renew\model\IdcsmartRenewModel;
 use think\facade\Db;
 
 /** Atomic accounting for the existing recommendation policy. */
@@ -13,7 +11,7 @@ final class Accounting
     private const PROMOTER = 'addon_six_recommend_public_promoter';
 
     private const INTENT = 'addon_six_recommend_public_paid_intent';
-    private const RECHECKABLE_HOLDS = ['native_commit_confirmation_pending','payment_refund_pending','refund_dependency_unavailable'];
+    private const RECHECKABLE_HOLDS = ['native_commit_confirmation_pending','payment_refund_pending','renewal_fulfilment_pending'];
     private const PREPARATIONS = 'six_recommend_public_payment_preparations';
 
     private static function completePaymentPayload($payload,array $identity,$orderId,array $net)
@@ -35,21 +33,13 @@ final class Accounting
             $rule=json_decode($r['rule_snapshot'],true);
             if($sum!==Money::cents($r['buy_amount']) || Money::cents($r['awards_amount'])<=0
                 || (bool)$r['installment_enabled']!==(bool)$entry['schedule']
+                || ($rule['settlement']??null)!==($entry['schedule']?'daily':'once')
+                || ($entry['schedule'] && ($rule['settlement_source']??'')!=='product_rule')
                 || array_diff(['refund_basis','allocation','product','type','ratio','minimum','installments','freeze_days'],array_keys($rule))
                 || ($rule['allocation']['net_by_item']??null)!==$net)return false;
             foreach($entry['schedule'] as $period)if(!is_array($period) || array_diff(['order_item_id','sequence','period_count','service_start','service_end','buy_cents','refund_cents','original_cents','net_cents','basis_cents','basis_refund_cents','due_time','surplus_time','status'],array_keys($period)))return false;
         }
         return true;
-    }
-
-    private static function dailyRefundDependencyMissing($payload): bool
-    {
-        if (!is_array($payload) || !isset($payload['rewards']) || !is_array($payload['rewards'])) { return false; }
-        foreach ($payload['rewards'] as $entry) {
-            $rule=json_decode((string)($entry['reward']['rule_snapshot']??''),true);
-            if (($rule['settlement']??'')==='daily') { return !Refunds::addonEnabled(); }
-        }
-        return false;
     }
 
     /** The receipt survives a rejected accounting savepoint inside Core's payment transaction. */
@@ -192,14 +182,15 @@ final class Accounting
             $net = self::netItems($items);
             if (!self::validPaymentIdentity($order,$identity,$items) || $net===null
                 || array_sum($net)!==$identity['amount'] || !self::completePaymentPayload($payload,$identity,$orderId,$net)
-                || self::paymentHasRefund($order,$items) || ($type==='renew' && !self::completedRenewals($items))) {
+                || self::paymentHasRefund($order,$items)) {
                 return false;
             }
             $payloadJson = json_encode($payload,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);
             $now = time();
             if (Db::name(self::INTENT)->insert([
                 'order_id'=>$orderId,'type'=>$type,'status'=>'Hold',
-                'reason'=>self::dailyRefundDependencyMissing($payload)?'refund_dependency_unavailable':'native_commit_confirmation_pending',
+                'reason'=>($type==='renew' && !empty($payload['rewards']) && !RenewalProof::matches($order,$items))
+                    ?'renewal_fulfilment_pending':'native_commit_confirmation_pending',
                 'identity_json'=>json_encode($identity,JSON_THROW_ON_ERROR),'payload_json'=>$payloadJson,
                 'attempts'=>0,'next_at'=>0,'create_time'=>$now,'update_time'=>$now,
             ]) !== 1) {
@@ -299,7 +290,7 @@ final class Accounting
             $creditPayment=$order['gateway']==='credit' && self::confirmedCreditPayment($order,$amount);
             if ($net===null || array_sum($net)!==$amount || (!$transaction && !$creditPayment)
                 || self::paymentHasRefund($order,$items)
-                || ($order['type']==='renew' && !self::completedRenewals($items))) {
+                || ($order['type']==='renew' && !empty($payload['rewards']) && !RenewalProof::matches($order,$items))) {
                 throw new \DomainException('原生付款、履约或退款事实尚不能确认');
             }
             $identity=['client_id'=>(int)$order['client_id'],'type'=>$order['type'],
@@ -401,24 +392,6 @@ final class Accounting
         return $payload;
     }
 
-    private static function completedRenewals(array $items): bool
-    {
-        $renewals = array_filter($items, static function ($item) {
-            return $item['type'] === 'renew';
-        });
-        if (!$renewals) {
-            return false;
-        }
-        foreach ($renewals as $item) {
-            if (!IdcsmartRenewModel::where('id',(int)$item['rel_id'])
-                ->where('client_id',(int)$item['client_id'])->where('host_id',(int)$item['host_id'])
-                ->where('status','Completed')->find()) {
-                return false;
-            }
-        }
-        return true;
-    }
-
     /** Called under the native order lock; use primary DB refund facts before promotion. */
     private static function paymentHasRefund($order,array $items)
     {
@@ -442,11 +415,12 @@ final class Accounting
             if(!$receipt||$receipt['status']!=='Hold'||!in_array($receipt['reason'],self::RECHECKABLE_HOLDS,true))return false;
             $items=Db::name('order_item')->where('order_id',(int)$orderId)->order('id')->select()->toArray();
             $identity=json_decode((string)$receipt['identity_json'],true);$net=self::netItems($items);
+            $payload=json_decode((string)$receipt['payload_json'],true);
             if(!$order||$order['status']!=='Paid'||self::paymentHasRefund($order,$items)||$net===null||!self::validPaymentIdentity($order,$identity,$items)
                 || (isset($identity['transaction']) && self::externalPayment($order)!==$identity['transaction'])
                 || (!empty($identity['credit_payment']) && !self::confirmedCreditPayment($order,$identity['amount']))
-                ||!self::completePaymentPayload(json_decode((string)$receipt['payload_json'],true),$identity,(int)$orderId,$net)
-                ||self::dailyRefundDependencyMissing(json_decode((string)$receipt['payload_json'],true)))return false;
+                ||!self::completePaymentPayload($payload,$identity,(int)$orderId,$net)
+                ||($order['type']==='renew' && !empty($payload['rewards']) && !RenewalProof::matches($order,$items)))return false;
             if(Db::name(self::INTENT)->where('order_id',(int)$orderId)->where('status','Hold')->where('reason',$receipt['reason'])->update(['status'=>'Ready','reason'=>'','update_time'=>time()])!==1)throw new \RuntimeException('原生付款提交确认状态变化');
             return true;
         });
@@ -476,10 +450,13 @@ final class Accounting
                 }
                 $payload=json_decode($intent['payload_json'],true);
                 if (!is_array($payload) || !isset($payload['rewards'])) { throw new \RuntimeException('Invalid paid snapshot'); }
-                if (self::dailyRefundDependencyMissing($payload)) {
+                if ($order['type']==='renew' && !empty($payload['rewards']) && !RenewalProof::matches($order,$items)) {
                     Db::name(self::INTENT)->where('order_id',$orderId)->update([
-                        'status'=>'Hold','reason'=>'refund_dependency_unavailable','update_time'=>time()]);
+                        'status'=>'Hold','reason'=>'renewal_fulfilment_pending','update_time'=>time()]);
                     return false;
+                }
+                if (!self::completePaymentPayload($payload,$identity,(int)$orderId,self::netItems($items)??[])) {
+                    throw new \DomainException('付款快照与结算方式不一致');
                 }
                 if(!empty($payload['rewards'])&&!RewardOwner::allows($orderId)){
                     Db::name(self::INTENT)->where('order_id',$orderId)->update(['reason'=>'exclusive_reward_owner_unproven','update_time'=>time()]);
@@ -586,6 +563,7 @@ final class Accounting
         foreach ($items as $item) {
             $row=[];
             foreach (['id','order_id','client_id','product_id','host_id','rel_id','type'] as $field) { $row[$field]=(string)($item[$field] ?? ''); }
+            if ($item['type']==='renew') { $row['interval_source']=(string)($item['description']??''); }
             $row['cents']=Money::cents($item['amount']); $facts[]=$row;
         }
         return hash('sha256',json_encode($facts));
@@ -622,8 +600,6 @@ final class Accounting
                 $net = self::netItems($items);
                 if ($net === null || array_sum($net)!==Money::cents($order['amount'])) { return false; }
                 $day = $policy['freeze_days'];
-                $hasRefundRules = Db::name('plugin')->where('module','addon')
-                    ->where('name','IdcsmartRefund')->count();
                 $now = time();
                 $groups = [];
                 foreach ($items as $item) {
@@ -656,8 +632,9 @@ final class Accounting
                     $award = Money::award($group['amount'], $ratio);
                     if ($award <= 0) { continue; }
                     $awardText = Money::fromCents($award);
-                    $daily = $hasRefundRules && IdcsmartRefundProductModel::where('product_id',$group['product_id'])
-                        ->value('rule')==='Day';
+                    $mode=Db::name(Schema::name('settlement'))->where('product_id',$group['product_id'])->lock(true)->value('mode');
+                    if (!in_array($mode,['once','daily'],true)) { throw new \DomainException('请先确认该商品的佣金结算方式'); }
+                    $daily=$mode==='daily';
                     $freezeDays = $daily ? 0 : $day;
                     if ($daily) {
                         foreach ($group['items'] as &$part) { $part['source']=Installments::sourceItem($part['source'],$items); }
@@ -668,7 +645,7 @@ final class Accounting
                     $dueTime = $daily ? min(array_column($schedule,'due_time')) : $now+$day*86400;
                     $snapshot = ['refund_basis'=>['amount'=>$award,'refund'=>0],'allocation'=>['version'=>1,'method'=>'scoped_then_order_largest_remainder','net_by_item'=>$net],'product'=>$product,'type'=>$type,'ratio'=>$ratio,'minimum'=>$minimum,
                         'installments'=>$daily,'freeze_days'=>$freezeDays,
-                        'settlement'=>$daily ? 'daily' : 'once'];
+                        'settlement'=>$mode,'settlement_source'=>'product_rule'];
                     $prepared[]=['reward'=>[
                         'client_id'=>$group['client_id'],'product_id'=>$group['product_id'],'buy_amount'=>$amount,
                         'ratio'=>$ratio,'awards_amount'=>$awardText,'original_awards_amount'=>$awardText,
@@ -765,7 +742,9 @@ final class Accounting
         $holds = $pending()->field('order_id,type,status,reason,update_time')
             ->order('order_id','desc')->page($holdPage,$size)->select()->toArray();
         return ['freeze_days'=>(int)Personal::setting('freeze_days'),'page'=>$page,'total'=>Db::name(Schema::name())->count(),
-            'rules'=>Db::name(Schema::name('product'))->order('product_id')->select()->toArray(),'rewards'=>$rewards,'holds'=>$holds,
+            'rules'=>Db::name(Schema::name('product'))->alias('p')
+                ->leftJoin(Schema::name('settlement').' s','s.product_id=p.product_id')
+                ->field('p.*,s.mode AS settlement')->order('p.product_id')->select()->toArray(),'rewards'=>$rewards,'holds'=>$holds,
             'hold_page'=>$holdPage,'hold_total'=>$holdTotal,'page_size'=>$size];
     }
 }

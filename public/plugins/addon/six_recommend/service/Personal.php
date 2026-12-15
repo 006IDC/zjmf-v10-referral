@@ -106,6 +106,9 @@ final class Personal
 
     public static function saveRule(array $row): array
     {
+        if (!in_array($row['settlement']??null,['once','daily'],true)) {
+            throw new \InvalidArgumentException('请选择佣金结算方式');
+        }
         $productId = $row['product_id'];
         Db::transaction(static function () use ($productId,$row) {
             if (!self::paymentPolicy()['enabled'] || !Db::name('product')->where('id',$productId)->find()) {
@@ -115,6 +118,8 @@ final class Personal
                 VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE ratio=VALUES(ratio), amount=VALUES(amount),
                 renew_ratio=VALUES(renew_ratio), renew_amount=VALUES(renew_amount)',
                 [$productId,$row['ratio'],$row['amount'],$row['renew_ratio'],$row['renew_amount']]);
+            Db::execute('INSERT INTO '.Schema::table('settlement').' (product_id,mode) VALUES (?,?)
+                ON DUPLICATE KEY UPDATE mode=VALUES(mode)',[$productId,$row['settlement']]);
         });
         return $row;    }
 

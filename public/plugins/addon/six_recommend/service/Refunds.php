@@ -1,7 +1,6 @@
 <?php
 namespace addon\six_recommend\service;
 
-use addon\idcsmart_refund\model\IdcsmartRefundModel;
 use think\facade\Db;
 
 /** Reconciles confirmed native refunds against awards without changing Core refund data. */
@@ -10,12 +9,6 @@ final class Refunds
     private const REWARD = 'addon_six_recommend_public_reward';
     private const ITEM = 'addon_six_recommend_public_item';
     private const PROMOTER = 'addon_six_recommend_public_promoter';
-
-    public static function addonEnabled(): bool
-    {
-        return (bool) Db::name('plugin')->where('module','addon')->where('name','IdcsmartRefund')
-            ->where('status',1)->count();
-    }
 
     public static function sync($batch = 100)
     {
@@ -157,14 +150,15 @@ final class Refunds
         $hostIds = array_unique(array_filter(array_map(function($part){ return (int)$part['host_id']; },$parts)));
         foreach ($hostIds as $hostId) {
             $records = Db::name('refund_record')->where('host_id',$hostId)->where('refund_type','addon')
-                ->where('create_time','>=',(int)$reward['create_time'])->order('id')->select()->toArray();
+                ->where('create_time','>=',(int)$order['pay_time'])->order('id')->select()->toArray();
             $relevant = array_values(array_filter($records,function($record) {
                 return self::pending($record['status']) || $record['status'] === 'Refunded';
             }));
             if (count($relevant) > 1) { return null; }
             foreach ($records as $record) {
-                if (self::pending($record['status'])) { return null; }
-                if ($record['status'] !== 'Refunded') { continue; }
+                if (in_array($record['status'],['Reject','Cancelled'],true)) { continue; }
+                if ($record['status']!=='Refunded' || (int)$record['client_id']!==(int)$reward['client_id']
+                    || (int)$record['refund_time']<(int)$record['create_time']) { return null; }
                 $hostOrderIds = Db::name('order_item')->where('host_id',$hostId)->column('order_id');
                 if (!$hostOrderIds || !in_array((int)$record['order_id'],array_map('intval',$hostOrderIds),true)) {
                     return null;
@@ -175,16 +169,13 @@ final class Refunds
                     // Native host and direct refunds can overlap the same paid item.
                     return null;
                 }
-                $native = IdcsmartRefundModel::where('refund_record_id',$record['id'])->find();
-                if (!$native || $native['status'] !== 'Refund' || (int)$native['host_id'] !== $hostId
-                    || (int)$native['client_id'] !== (int)$reward['client_id']) { return null; }
-                $amount = self::nativeAmount($record);
-                $gross = Money::cents($native['base_amount']);
-                $fee = Money::cents($native['service_fee']);
-                if ($amount !== Money::cents($native['amount']) || $amount < 0
-                    || $gross < 0 || $fee < 0 || $fee > $gross || $gross-$fee !== $amount) {
-                    return null;
-                }
+                // The Core record is finalized with the actual channel split, net of fees.
+                $amount=self::nativeAmount($record);
+                if ($amount===null) { return null; }
+                $source=Db::name('order')->where('id',$record['order_id'])->find();
+                if (!$source || (int)$source['client_id']!==(int)$reward['client_id']
+                    || !in_array($source['status'],['Paid','Refunded'],true) || (int)$source['pay_time']<=0
+                    || (int)$source['pay_time']>(int)$record['create_time']) { return null; }
                 $scope = self::hostScope($hostId,(int)$reward['client_id'],(int)$record['create_time']);
                 if ($scope === null) { return null; }
                 $allocated = self::allocate($amount,$scope);
@@ -239,8 +230,9 @@ final class Refunds
 
     private static function nativeAmount(array $record)
     {
-        $split = Money::cents($record['refund_credit'])+Money::cents($record['refund_gateway']);
-        return $split > 0 && $split === Money::cents($record['amount']) ? $split : null;
+        $credit=Money::cents($record['refund_credit']);
+        $gateway=Money::cents($record['refund_gateway']);
+        return $credit>=0 && $gateway>=0 && $credit+$gateway===Money::cents($record['amount']) ? $credit+$gateway : null;
     }
 
     private static function pending($status)

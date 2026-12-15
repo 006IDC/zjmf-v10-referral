@@ -1,7 +1,6 @@
 <?php
 namespace addon\six_recommend\service;
 
-use addon\idcsmart_renew\model\IdcsmartRenewModel;
 use think\facade\Db;
 
 /** Item-specific commission ledger. Existing rewards always keep their original accounting path. */
@@ -46,13 +45,7 @@ final class Installments
             if (count($sources)!==1) { throw new \DomainException('Auxiliary item has no unique frozen service source'); }
             $item=$sources[0];
         }
-        if (($item['type'] ?? '')==='renew') {
-            $native=IdcsmartRenewModel::where('id',(int)($item['rel_id'] ?? 0))->find();
-            if (!$native || (int)$native['host_id']!==(int)$item['host_id'] || (int)$native['client_id']!==(int)$item['client_id']) {
-                throw new \DomainException('Renewal cycle snapshot missing');
-            }
-            $item['native_duration']=(int)$native['new_billing_cycle_time'];
-        } else {
+        if (($item['type'] ?? '')==='host') {
             $snapshot=Db::name('addon_six_recommend_public_cycle_snapshot')->where('order_item_id',(int)$item['id'])->find();
             if ($snapshot && (int)$snapshot['order_id']===(int)$item['order_id'] && (int)$snapshot['host_id']===(int)$item['host_id']) {
                 $item['native_duration']=(int)$snapshot['duration'];
@@ -319,7 +312,7 @@ final class Installments
                     $reward=Db::name(self::REWARD)->where('id',$id)->lock(true)->find();
                     if (!$reward || !$promoter || !self::enabledReward($reward) || $reward['status']!=='Pending' || (int)$reward['frozen']!==0) { return; }
                     $policy=json_decode((string)$reward['rule_snapshot'],true);
-                    if (($policy['settlement']??'')==='daily' && !Refunds::addonEnabled()) { return; }
+                    if (($policy['settlement']??'')==='daily' && ($policy['settlement_source']??'')!=='product_rule') { return; }
                     // Native refunds must reconcile successfully before ANY new release.
                     if (!Refunds::refreshReward($id)) { return; }
                     $promoter=Db::name(self::PROMOTER)->where('id',$candidate['promoter_id'])->lock(true)->find();

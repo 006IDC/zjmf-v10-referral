@@ -22,6 +22,10 @@ final class Schema
     public static function install(): void
     {
         $tables = [
+            'settlement' => 'product_id int unsigned PRIMARY KEY, mode varchar(16) NOT NULL',
+            'renewal_proof' => 'order_id bigint unsigned PRIMARY KEY, digest char(64) NOT NULL,
+                actor_id int unsigned NOT NULL, evidence_ref varchar(200) NOT NULL, note text NOT NULL,
+                hosts longtext NOT NULL, reviewed_at int unsigned NOT NULL',
             'setting' => 'k varchar(80) PRIMARY KEY COMMENT \'设置项名称\', v text NOT NULL COMMENT \'设置值\'',
             'promoter' => 'id int unsigned AUTO_INCREMENT PRIMARY KEY COMMENT \'记录编号\', client_id int unsigned NOT NULL COMMENT \'客户编号\',
                 identify char(32) NOT NULL COMMENT \'邀请标识\', withdrawable_amount decimal(18,2) NOT NULL DEFAULT 0 COMMENT \'可转余额佣金\',

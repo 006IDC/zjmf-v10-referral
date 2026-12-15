@@ -12,7 +12,12 @@ return [[
             'auth_rule'=>[
                 'addon\\six_recommend\\controller\\AdminController::saveRule',
                 'addon\\six_recommend\\controller\\AdminController::saveConfirmation',
+                'addon\\six_recommend\\controller\\AdminController::supplement',
             ],
+        ],
+        [
+            'title'=>'auth_six_recommend_renewal', 'url'=>'', 'description'=>'核对续费履约凭据',
+            'auth_rule'=>['addon\\six_recommend\\controller\\AdminController::reviewRenewal'],
         ],
     ],
 ]];

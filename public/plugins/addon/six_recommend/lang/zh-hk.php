@@ -6,4 +6,5 @@ return [
     'auth_six_recommend'=>'推介计划',
     'auth_six_recommend_view'=>'查看推介与佣金',
     'auth_six_recommend_edit'=>'编辑商品返佣规则',
+    'auth_six_recommend_renewal'=>'核对续费履约凭据',
 ];

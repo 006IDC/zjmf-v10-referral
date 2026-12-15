@@ -1,7 +1,7 @@
 <?php
 namespace addon\six_recommend\controller;
 
-use addon\six_recommend\service\{Accounting,Money,Personal};
+use addon\six_recommend\service\{Accounting,Money,Personal,RenewalProof};
 use app\admin\model\AuthRuleModel;
 
 class AdminController extends \app\event\controller\PluginAdminBaseController
@@ -13,6 +13,7 @@ class AdminController extends \app\event\controller\PluginAdminBaseController
             $holdPage = max(1,min(10000,(int)request()->param('hold_page',1)));
             $overview = Accounting::overview($page, $holdPage);
             $overview['can_edit'] = self::allowed('saveRule') && self::allowed('saveConfirmation');
+            $overview['can_review_renewal'] = self::allowed('reviewRenewal');
             return $overview;
         });
     }
@@ -21,7 +22,7 @@ class AdminController extends \app\event\controller\PluginAdminBaseController
     {
         return $this->withAdmin('saveRule',static function () {
             $productId = self::integer(request()->param('product_id'),1,2147483647);
-            $row = ['product_id'=>$productId];
+            $row = ['product_id'=>$productId,'settlement'=>request()->param('settlement')];
             foreach (['ratio','renew_ratio'] as $field) {
                 $row[$field] = self::integer(request()->param($field),0,100);
             }
@@ -33,6 +34,20 @@ class AdminController extends \app\event\controller\PluginAdminBaseController
                 $row[$field] = Money::fromCents(Money::cents($amount));
             }
             return Personal::saveRule($row);
+        });
+    }
+
+    public function reviewRenewal()
+    {
+        return $this->withAdmin('reviewRenewal',static function () {
+            $id=self::integer(request()->param('order_id'),1,2147483647);
+            $ref=request()->param('evidence_ref');
+            $note=request()->param('note');
+            if (!is_string($ref) || !is_string($note)
+                || !RenewalProof::record($id,(int)get_admin_id(),trim($ref),trim($note))) {
+                throw new \DomainException('未确认续费履约，请核对订单、客户、商品和实例到期时间');
+            }
+            return ['order_id'=>$id,'accounted'=>Accounting::paid($id,'renew')];
         });
     }
 

@@ -1,7 +1,7 @@
 <?php
 namespace addon\six_recommend;
 
-use addon\six_recommend\service\{Accounting,Installments,Personal,Refunds,Schema};
+use addon\six_recommend\service\{Accounting,Installments,Personal,Refunds,RenewalProof,Schema};
 use think\facade\Db;
 
 class SixRecommend extends \app\common\lib\Plugin
@@ -63,7 +63,7 @@ class SixRecommend extends \app\common\lib\Plugin
 
     public function orderPaid($event)
     {
-        $this->paid((int)($event['id']??0),'new');
+        $this->paid((int)($event['id']??0),null);
     }
 
     public function recommendRenewOrderPaid($event)
@@ -71,10 +71,13 @@ class SixRecommend extends \app\common\lib\Plugin
         $this->paid((int)($event['id']??0),'renew');
     }
 
-    private function paid(int $id,string $type): void
+    private function paid(int $id,?string $type): void
     {
         $this->observe(static function () use ($id,$type) {
-            if ($id>0 && Db::name('order')->where('id',$id)->value('type')===$type) {
+            $actual=$id>0 ? Db::name('order')->where('id',$id)->value('type') : null;
+            if ($type==='renew' && $actual==='renew') { RenewalProof::record($id); }
+            $type=$type??$actual;
+            if ($actual===$type && in_array($type,['new','renew'],true)) {
                 Accounting::captureOfficialPayment($id,$type);
                 Accounting::paid($id,$type);
             }
