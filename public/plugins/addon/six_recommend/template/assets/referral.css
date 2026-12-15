@@ -31,3 +31,48 @@
 .referral-table th, .referral-table td { padding: 8px 12px; text-align: start; border-bottom: 1px solid #939fac; white-space: nowrap; }
 .referral-pagination, .referral-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin: 16px 0; }
 .referral-summary dd { font-size: 20px; margin: 0; }
+
+.referral-program .referral-home-link { display: none; }
+@media (max-width: 750px) {
+  .referral-program {
+    --ref-blue: var(--color-primary, #0052d9);
+    background: #fff;
+    color: #1e2736;
+    font: 14px/1.6 system-ui, sans-serif;
+    padding: 10px 16px max(24px, env(safe-area-inset-bottom));
+    overflow-wrap: anywhere;
+  }
+  .referral-program .referral-home-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--ref-blue);
+  }
+  .referral-program h1 { margin: 6px 0 12px; font-size: 22px; }
+  .referral-program h2 { font-size: 17px; margin-top: 20px; }
+  .referral-program p { margin: 4px 0 10px; color: #53637d; }
+  .referral-program label { width: 100%; gap: 6px; margin-right: 0; }
+  .referral-program button, .referral-program input:not([type="checkbox"]) {
+    min-height: 44px;
+    width: 100%;
+    border-radius: 6px;
+    border-color: #ced8e7;
+  }
+  .referral-program input:not([type="checkbox"]) { font-size: 16px; min-width: 0; }
+  .referral-program input[type="checkbox"] { min-width: 18px; width: 18px; height: 18px; margin-top: 3px; }
+  .referral-program label:has(input[type="checkbox"]) { flex-direction: row; }
+  .referral-program button { color: var(--ref-blue); border-color: #d1e2ff; background: #eff5ff; }
+  .referral-program [data-copy], .referral-program [data-join] { color: #fff; background: var(--ref-blue); border: 0; }
+  .referral-program [data-featured] p { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px; }
+  .referral-program [data-featured] strong { grid-column: 1 / -1; color: #1e2736; }
+  .referral-program .referral-summary {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 8px;
+  }
+  .referral-program .referral-summary div { padding: 12px; background: #f3f7ff; border-radius: 6px; }
+  .referral-program .referral-summary dt { font-size: 13px; color: #53637d; }
+  .referral-program .referral-summary dd { font-size: 18px; font-weight: 600; }
+  .referral-program .referral-pagination { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; }
+  .referral-program .referral-table { max-width: 100%; overscroll-behavior-x: contain; }
+}
