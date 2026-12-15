@@ -1,7 +1,7 @@
 <?php
 namespace addon\six_recommend\controller;
 
-use addon\six_recommend\service\{Accounting,Catalog,Money,Personal,Promoters,RenewalProof};
+use addon\six_recommend\service\{Accounting,Catalog,Money,Personal,Promoters,RenewalProof,Withdrawals};
 use app\admin\model\AuthRuleModel;
 
 class AdminController extends \app\event\controller\PluginAdminBaseController
@@ -31,6 +31,10 @@ class AdminController extends \app\event\controller\PluginAdminBaseController
             $overview['can_edit'] = self::allowed('saveRule') && self::allowed('saveConfirmation');
             $overview['can_review_renewal'] = self::allowed('reviewRenewal');
             $overview['can_manage_promoters'] = self::allowed('setPromoterRate');
+            $overview['can_manage_withdrawals'] = self::allowed('withdrawReview');
+            foreach (['binding_mode','join_bonus_enabled','join_bonus_amount','withdraw_enabled','withdraw_min','withdraw_fee','withdraw_fee_mode'] as $key) {
+                $overview[$key]=Personal::setting($key);
+            }
             $overview['link_days'] = (int)Personal::setting('link_days');
             $overview['default_landing_path'] = Personal::setting('default_landing_path') ?: '/regist.htm';
             return $overview;
@@ -164,6 +168,44 @@ class AdminController extends \app\event\controller\PluginAdminBaseController
             $path=request()->param('default_landing_path');
             if (!is_string($path)) throw new \InvalidArgumentException('默认落地页路径无效');
             return Personal::saveLinkPolicy(self::integer(request()->param('link_days'),0,3650),$path);
+        });
+    }
+
+    public function policy()
+    {
+        return $this->withAdmin('policy',static function () {
+            $fields=['binding_mode','join_bonus_enabled','join_bonus_amount','withdraw_enabled','withdraw_min','withdraw_fee','withdraw_fee_mode'];
+            $policy=[];
+            foreach ($fields as $field) {
+                $value=request()->param($field);
+                $policy[$field]=in_array($field,['join_bonus_enabled','withdraw_enabled'],true)
+                    ? self::integer($value,0,1) : $value;
+            }
+            return Personal::saveFinancialPolicy($policy);
+        });
+    }
+
+    public function withdrawals()
+    {
+        return $this->withAdmin('withdrawals',static function () {
+            return Withdrawals::queue(self::integer(request()->param('page',1),1,10000),
+                (string)request()->param('status',''));
+        });
+    }
+
+    public function withdrawReview()
+    {
+        return $this->withAdmin('withdrawReview',static function () {
+            return Withdrawals::review(self::integer(request()->param('id'),1,2147483647),
+                (int)get_admin_id(),(string)request()->param('decision',''),trim((string)request()->param('reason','')));
+        });
+    }
+
+    public function withdrawPaid()
+    {
+        return $this->withAdmin('withdrawPaid',static function () {
+            return Withdrawals::recordPaid(self::integer(request()->param('id'),1,2147483647),
+                (int)get_admin_id(),trim((string)request()->param('payout_reference','')));
         });
     }
 

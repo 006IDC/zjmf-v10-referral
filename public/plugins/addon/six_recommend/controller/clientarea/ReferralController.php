@@ -1,7 +1,7 @@
 <?php
 namespace addon\six_recommend\controller\clientarea;
 
-use addon\six_recommend\service\{Catalog,CreditTransfers,Personal};
+use addon\six_recommend\service\{Catalog,CreditTransfers,Personal,Withdrawals};
 
 class ReferralController extends \app\event\controller\PluginBaseController
 {
@@ -43,6 +43,22 @@ class ReferralController extends \app\event\controller\PluginBaseController
                 throw new \InvalidArgumentException('请提供有效的金额和请求编号');
             }
             return CreditTransfers::transfer($clientId,$amount,$key);
+        });
+    }
+
+    public function withdraw()
+    {
+        return $this->withClient(static function (int $clientId) {
+            $amount=request()->param('amount');$key=request()->param('request_key');
+            if (!is_string($amount) || !is_string($key)) throw new \InvalidArgumentException('请填写提现金额');
+            return Withdrawals::request($clientId,$amount,$key,in_array(request()->param('payout_confirmed'),[1,'1',true],true));
+        });
+    }
+
+    public function withdrawals()
+    {
+        return $this->withClient(static function (int $clientId) {
+            return Withdrawals::mine($clientId,max(1,min(10000,(int)request()->param('page',1))));
         });
     }
 

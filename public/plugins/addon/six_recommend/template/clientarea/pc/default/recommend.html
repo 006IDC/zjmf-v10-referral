@@ -14,7 +14,7 @@
       <div><dt>已绑定邀请</dt><dd data-invites></dd></div>
       <div><dt>受邀用户产生订单比例</dt><dd data-buyer-ratio></dd></div>
       <div><dt>待确认佣金</dt><dd data-pending></dd></div>
-      <div><dt>可转入余额</dt><dd data-available></dd></div>
+      <div><dt>可转入或提现佣金</dt><dd data-available></dd></div>
     </dl>
     <h2>最近受邀用户</h2>
     <div class="referral-table"><table><thead><tr><th>用户 ID</th><th>注册时间</th></tr></thead><tbody data-invited></tbody></table></div>
@@ -23,6 +23,17 @@
       <button type="submit">将佣金转入账户余额</button>
       <p>如站点提供余额提现，请从 V10 的财务入口申请。</p>
     </form>
+    <section data-withdraw-section hidden>
+      <h2>佣金提现申请</h2>
+      <p>申请金额包含<span data-withdraw-fee-type></span> <span data-withdraw-fee></span><span data-withdraw-fee-unit></span>，最低申请 <span data-withdraw-min></span> 元。审核通过后由管理员线下打款，本页记录结果。</p>
+      <p data-withdraw-closed hidden>当前未开放新的提现申请，历史申请仍可查看。</p>
+      <form data-withdraw>
+        <label>申请金额 <input name="amount" inputmode="decimal" pattern="[0-9]+(\.[0-9]{1,2})?" required></label>
+        <label><input name="payout_confirmed" type="checkbox" value="1" required> 我确认已向站点提供可核对的收款方式；管理员将在线下核对并打款</label>
+        <button type="submit">提交提现申请</button>
+      </form>
+      <div class="referral-table"><table><thead><tr><th>申请 ID</th><th>申请金额</th><th>手续费</th><th>实付金额</th><th>状态</th><th>拒绝原因</th><th>打款凭据</th></tr></thead><tbody data-withdraw-rows></tbody></table></div>
+    </section>
     <h2>佣金记录</h2>
     <div class="referral-table"><table>
       <thead><tr><th>订单</th><th>商品</th><th>实付</th><th>佣金</th><th>退款</th><th>状态</th><th>预计确认</th></tr></thead>

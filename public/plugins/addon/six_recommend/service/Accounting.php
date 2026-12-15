@@ -153,7 +153,7 @@ final class Accounting
                 return true;
             }
             if ($order['status']!=='Paid' || self::orderAlreadyRecorded($orderId,$type)
-                || !RewardOwner::matches((int)$order['client_id'],(int)$order['pay_time'])) {
+                || !Personal::eligibleForPayment((int)$order['client_id'],(int)$order['pay_time'])) {
                 return false;
             }
             $items = Db::name('order_item')->where('order_id',$orderId)->order('id')->select()->toArray();
@@ -185,6 +185,7 @@ final class Accounting
                 || self::paymentHasRefund($order,$items)) {
                 return false;
             }
+            Personal::bindPaidCandidate($order);
             $payloadJson = json_encode($payload,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);
             $now = time();
             if (Db::name(self::INTENT)->insert([

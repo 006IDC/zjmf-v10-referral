@@ -23,7 +23,8 @@
           promoters: [], promoterPage:1,promoterTotal:0,promoterKeyword:'',promoterLoading:false,
           invitedVisible:false,invitedRows:[],invitedPage:1,invitedTotal:0,invitedLoading:false,invitedPromoter:0,
           promoterRateVisible:false,promoterRate:{promoter_id:0,new_ratio:'',renew_ratio:''},
-          canManagePromoters:false,linkDays:0,defaultLandingPath:'/regist.htm',linkPolicyDirty:false,
+          canManagePromoters:false,canManageWithdrawals:false,withdrawRows:[],withdrawPage:1,withdrawTotal:0,withdrawStatus:'',withdrawLoading:false,withdrawVisible:false,withdrawAction:'',withdrawTarget:{},withdrawReason:'',withdrawReference:'',
+          financialPolicy:{binding_mode:'register',join_bonus_enabled:false,join_bonus_amount:'0.00',withdraw_enabled:false,withdraw_min:'0.00',withdraw_fee:'0.00',withdraw_fee_mode:'percent'},policyDirty:false,linkDays:0,defaultLandingPath:'/regist.htm',linkPolicyDirty:false,
           filters: { product_id:'',promoter_client_id:'',status:'',from:'',to:'' }, appliedFilters: {}, awardTotal:'0.00', now: Date.now(),
           catalogProducts: [], groups: [], catalogKeyword: '', catalogGroup: 0, catalogPage: 1, catalogTotal: 0,
           catalogSeq:0, invitedSeq:0, promoterSeq:0, catalogLoading: false, selectedProducts: [], batchVisible: false, batch: { ratio:'',amount:'',renew_ratio:'',renew_amount:'',settlement:'' },
@@ -38,6 +39,7 @@
           promoterColumns: columns(['client_id','用户 ID'],['username','名称'],['invites','受邀用户'],['orders','返佣记录'],['pending_amount','待确认'],['withdrawable_amount','可转余额'],['new_ratio','新购专属比例'],['renew_ratio','续费专属比例'],['op','操作']),
           invitedColumns: columns(['client_id','受邀用户 ID'],['registered_at','注册时间'],['orders','返佣记录']),
           rewardColumns: columns(['order_id','订单'],['client_id','客户'],['promoter_id','推广者'],['product_id','商品'],['buy_amount','实付'],['awards_amount','佣金'],['refund_amount','退款'],['status','状态'],['due_time','预计确认']),
+          withdrawColumns: columns(['id','申请 ID'],['client_id','用户 ID'],['amount','申请金额'],['fee','手续费'],['payout_amount','实付金额'],['status','状态'],['reason','原因'],['payout_reference','打款凭据'],['op','操作']),
           holdColumns: columns(['order_id','订单'],['status','状态'],['reason','原因'],['review','操作']),
         };
       },
@@ -48,7 +50,31 @@
       methods: {
         statusLabel(value) { return labels[value] || value; },
         reasonLabel(value) { return reasons[value] || value; },
-        changeTab(value) { if(value==='catalog')this.loadCatalog(1); if(value==='promoters')this.loadPromoters(1); },
+        changeTab(value) { if(value==='catalog')this.loadCatalog(1); if(value==='promoters')this.loadPromoters(1); if(value==='withdrawals')this.loadWithdrawals(1); },
+        withdrawStatusLabel(value) { return ({Pending:'待审核',Approved:'已批准',Rejected:'已拒绝',Paid:'已记录打款'})[value]||value; },
+        async loadWithdrawals(page=1) {
+          this.withdrawLoading=true;
+          try { const data=await this.request('/withdrawals',undefined,{page:typeof page==='object'?page.current||page.page:page,status:this.withdrawStatus});
+            this.withdrawRows=data.items||[];this.withdrawPage=data.page;this.withdrawTotal=data.total;
+          } catch(error) { this.error(error); } finally { this.withdrawLoading=false; }
+        },
+        openWithdraw(row,action) { this.withdrawTarget=row;this.withdrawAction=action;this.withdrawReason='';this.withdrawReference='';this.withdrawVisible=true; },
+        async submitWithdraw({e}) {
+          if(e)e.preventDefault();
+          if(this.withdrawAction==='reject' && this.withdrawReason.trim().length<2)return this.$message.error('请填写拒绝原因');
+          if(this.withdrawAction==='paid' && this.withdrawReference.trim().length<3)return this.$message.error('请填写线下打款凭据');
+          const action=this.withdrawAction==='paid'?'/withdraw-paid':'/withdraw-review';
+          const values=this.withdrawAction==='paid'?{id:this.withdrawTarget.id,payout_reference:this.withdrawReference.trim()}
+            :{id:this.withdrawTarget.id,decision:this.withdrawAction,reason:this.withdrawReason.trim()};
+          if(await this.save(action,values,'withdrawVisible'))await this.loadWithdrawals(this.withdrawPage);
+        },
+        savePolicy({e}) {
+          if(e)e.preventDefault();
+          const p=this.financialPolicy;
+          if(['join_bonus_amount','withdraw_min','withdraw_fee'].some(k=>!/^\d{1,8}(?:\.\d{1,2})?$/.test(String(p[k]))))return this.$message.error('金额最多保留两位小数');
+          this.policyDirty=true;
+          this.save('/policy',{...p,join_bonus_enabled:p.join_bonus_enabled?1:0,withdraw_enabled:p.withdraw_enabled?1:0});
+        },
         async loadPromoters(page=1) {
           const ticket=++this.promoterSeq;
           this.promoterLoading=true;
@@ -185,6 +211,8 @@
             this.canEdit = !!data.can_edit;
             this.canReviewRenewal = !!data.can_review_renewal;
             this.canManagePromoters = !!data.can_manage_promoters;
+            this.canManageWithdrawals = !!data.can_manage_withdrawals;
+            if(!this.policyDirty)this.financialPolicy={binding_mode:data.binding_mode||'register',join_bonus_enabled:Number(data.join_bonus_enabled)===1,join_bonus_amount:data.join_bonus_amount||'0.00',withdraw_enabled:Number(data.withdraw_enabled)===1,withdraw_min:data.withdraw_min||'0.00',withdraw_fee:data.withdraw_fee||'0.00',withdraw_fee_mode:data.withdraw_fee_mode||'percent'};
             if(!this.linkPolicyDirty) {
               this.linkDays=Number(data.link_days||0);
               this.defaultLandingPath=data.default_landing_path||'/regist.htm';
@@ -211,12 +239,13 @@
           this.ruleVisible = true;
         },
         async save(path, values, close) {
-          if ((path === '/renewal' ? !this.canReviewRenewal : path === '/promoter-rate' ? !this.canManagePromoters : !this.canEdit) || this.saving) return;
+          if ((path === '/renewal' ? !this.canReviewRenewal : path === '/promoter-rate' ? !this.canManagePromoters : path.startsWith('/withdraw-') ? !this.canManageWithdrawals : !this.canEdit) || this.saving) return;
           this.saving = true;
           try {
             const result = await this.request(path, values);
             if(path==='/confirmation')this.confirmationDirty=false;
             if(path==='/link-policy')this.linkPolicyDirty=false;
+            if(path==='/policy')this.policyDirty=false;
             this.$message.success(path === '/renewal' && !result.accounted ? '履约凭据已记录，订单仍待核对' : '已保存');
             if (close) this[close] = false;
             await this.load();

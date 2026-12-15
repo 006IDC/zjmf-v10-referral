@@ -26,11 +26,13 @@
     let confirmationDirty = false;
     let pendingTransfer = null;
     let transferStore = null;
+    let pendingWithdraw = null;
+    let withdrawStore = null;
 
     async function api(path = '', values, params) {
       const url = '/referral-program' + path;
       const response = values === undefined ? await Axios.get(url, { params }) : await Axios.post(url, values);
-      if (path === '/credit' && response.data.status === 400 && response.data.data?.validation_failed === true) {
+      if ((path === '/credit' || path === '/withdraw') && response.data.status === 400 && response.data.data?.validation_failed === true) {
         throw new ReferralValidationError(response.data.msg);
       }
       if (response.data.status !== 200) throw new Error(response.data.msg || '操作失败');
@@ -44,7 +46,7 @@
         const line = body.insertRow();
         for (const field of fields) {
           const value = entry[field];
-          line.insertCell().textContent = field === 'status' ? statusLabels[value] || value
+          line.insertCell().textContent = field === 'status' ? (key==='withdraw-rows' ? ({Pending:'待审核',Approved:'已批准',Rejected:'已拒绝',Paid:'已记录打款'})[value] || value : statusLabels[value] || value)
             : field === 'reason' ? reasons[value] || value
               : field === 'registered_at' ? new Date(Number(value) * 1000).toLocaleString('zh-CN')
                 : field === 'due_time' ? (entry.status === 'Pending' && Number(value)>0
@@ -114,6 +116,20 @@
         select('join').textContent = data.link_expired ? '重新生成邀请链接' : '加入推介计划';
         select('account').hidden = !data.joined;
         if (!data.joined) return;
+        const withdrawal=select('withdraw-section');
+        if(withdrawal) {
+          withdrawal.hidden=false;
+          select('withdraw').hidden=!data.withdraw_enabled;
+          select('withdraw-closed').hidden=!!data.withdraw_enabled;
+          select('withdraw-min').textContent=data.withdraw_min;
+          select('withdraw-fee').textContent=data.withdraw_fee;
+          select('withdraw-fee-type').textContent=data.withdraw_fee_mode==='fixed'?'固定手续费':'比例手续费';
+          select('withdraw-fee-unit').textContent=data.withdraw_fee_mode==='fixed'?' 元':'%';
+          try {
+            const record=await api('/withdrawals',undefined,{page:1});
+            rows('withdraw-rows',record.items||[],['id','amount','fee','payout_amount','status','reason','payout_reference']);
+          } catch (_) { select('withdraw-rows').replaceChildren(); }
+        }
         select('link').value = data.link_expired ? '' : new URL(data.link, window.location.origin).href;
         select('copy').disabled = !!data.link_expired;
         const validity = select('validity');
@@ -155,6 +171,12 @@
             }
           } catch (_) {}
         }
+        if(!withdrawStore) {
+          withdrawStore='referral-withdraw:'+(data.credit_scope||data.link);
+          try { const outstanding=JSON.parse(sessionStorage.getItem(withdrawStore));
+            if(outstanding) { pendingWithdraw=outstanding;select('withdraw').elements.namedItem('amount').value=outstanding.amount; }
+          } catch(_) {}
+        }
         const values = { invites: data.invites, pending: data.pending, available: data.available };
         for (const key of Object.keys(values)) select(key).textContent = values[key];
         select('buyer-ratio').textContent = data.invites ? ((Number(data.buyer_count)||0)/Number(data.invites)*100).toFixed(1)+'%' : '暂无受邀用户';
@@ -184,10 +206,11 @@
         action(async () => {
           const values = Object.fromEntries(new FormData(form));
           const transfer = key === 'transfer';
-          if (transfer && !values.amount) throw new Error('请输入转入金额');
+          const withdraw = key === 'withdraw';
+          if ((transfer || withdraw) && !values.amount) throw new Error('请输入金额');
           await callback(values);
-          if (transfer) form.elements.namedItem('amount').value = '';
-          const result = transfer ? '已转入余额' : '已保存';
+          if (transfer || withdraw) form.elements.namedItem('amount').value = '';
+          const result = transfer ? '已转入余额' : withdraw ? '提现申请已提交' : '已保存';
           try { await load(); }
           catch (_) { return result + '，请刷新页面查看最新记录'; }
           return result;
@@ -230,6 +253,28 @@
         } catch (_) {
           link.select();
           status.textContent = '无法自动复制，请手动复制已选中的链接';
+        }
+      });
+      submit('withdraw', async ({ amount, payout_confirmed }) => {
+        if(payout_confirmed!=='1')throw new Error('请确认已提供可核对的收款方式');
+        if(pendingWithdraw && pendingWithdraw.amount!==amount)throw new Error('上一笔申请尚未确认，请用原金额重试');
+        if(!pendingWithdraw) {
+          const random=crypto.getRandomValues(new Uint8Array(16));
+          pendingWithdraw={amount,payout_confirmed:1,request_key:Array.from(random,byte=>byte.toString(16).padStart(2,'0')).join('')};
+          try { sessionStorage.setItem(withdrawStore,JSON.stringify(pendingWithdraw)); } catch(_) {}
+        }
+        try {
+          const receipt=await api('/withdraw',pendingWithdraw);
+          if(!(Number(receipt?.id)>0) || Number(receipt.amount)!==Number(amount))throw new Error('申请记录未确认');
+          pendingWithdraw=null;
+          try { sessionStorage.removeItem(withdrawStore); } catch(_) {}
+        } catch(error) {
+          if(error instanceof ReferralValidationError) {
+            pendingWithdraw=null;
+            try { sessionStorage.removeItem(withdrawStore); } catch(_) {}
+            throw error;
+          }
+          throw new Error('申请结果暂未确认，请核对记录后按原金额重试');
         }
       });
       submit('transfer', async ({ amount }) => {

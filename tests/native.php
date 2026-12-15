@@ -3,7 +3,7 @@
  * Run with the independently obtained official V10 application in a dedicated,
  * disposable local MySQL/MariaDB database populated with its original install schema.
  */
-use addon\six_recommend\service\{Accounting,CreditTransfers,Money,Personal,Schema};
+use addon\six_recommend\service\{Accounting,CreditTransfers,Money,Personal,Schema,Withdrawals};
 use addon\six_recommend\service\Catalog;
 use addon\six_recommend\service\Promoters;
 use addon\six_recommend\controller\AdminController;
@@ -157,7 +157,7 @@ $hooks = Db::name('plugin_hook')->where('plugin','SixRecommend')->column('name')
 sort($hooks);
 verified($hooks===['after_client_register','after_host_refund','after_order_create','after_order_refund','before_order_apply_credit',
     'before_order_pay','five_minute_cron','order_paid','recommend_renew_order_paid'],'exact native hook roster');
-verified((require WEB_ROOT.'plugins/addon/six_recommend/route.php')===1 && count(Route::getRuleList())===19,'official router registered every endpoint');
+verified((require WEB_ROOT.'plugins/addon/six_recommend/route.php')===1 && count(Route::getRuleList())===25,'official router registered every endpoint');
 
 $app->http->name('home');
 $plugin = new SixRecommend();
@@ -674,3 +674,62 @@ verified((int)$renewed['id']===$promoterId && $renewed['identify']!==$second['id
 foreach (['credit_scope','available','pending','invites','buyer_count'] as $field) {
     verified($expired[$field]===$fresh[$field], 'reissue preserves '.$field);
 }
+
+// New 1.0.0 financial policy: candidate attribution, one-time native credit, and reserved withdrawals.
+$app->http->name('admin');fixtureRequest([],[],0,1);
+Personal::saveFinancialPolicy(['binding_mode'=>'first_paid','join_bonus_enabled'=>1,'join_bonus_amount'=>'3.00',
+    'withdraw_enabled'=>1,'withdraw_min'=>'5.00','withdraw_fee'=>'10.00','withdraw_fee_mode'=>'percent']);
+seed('client',['id'=>105,'username'=>'Bonus join','status'=>1,'create_time'=>time()-10,'credit'=>'100.00']);
+$bonusPromoter=Personal::join(105);
+verified(Money::cents(Db::name('client')->where('id',105)->value('credit'))===10300
+    && Money::cents(Db::name(Schema::name('join_bonus'))->where('client_id',105)->value('amount'))===300
+    && Db::name('client_credit')->where('client_id',105)->where('notes','推介计划加入奖励 #105')->count()===1,
+    'new join deposits one audited native credit reward');
+Personal::join(105);
+verified(Db::name(Schema::name('join_bonus'))->where('client_id',105)->count()===1,
+    'join reward is never issued twice');
+seed('client',['id'=>106,'username'=>'Candidate invite','status'=>1,'create_time'=>time(),'credit'=>'100.00']);
+$app->http->name('home');
+$cookie=fixtureRequest();Personal::remember($renewed['identify']);
+$candidateCookie=$cookie->getCookie();$candidateName=array_key_first($candidateCookie);
+fixtureRequest([$candidateName=>$candidateCookie[$candidateName][0]]);
+$plugin->afterClientRegister(['id'=>106]);
+verified(Db::name(Schema::name('invite_candidate'))->where('client_id',106)->count()===1
+    && !Db::name(Schema::name('invite'))->where('client_id',106)->count(),
+    'registration stores only the future-payment candidate');
+Personal::saveRule(['product_id'=>140,'settlement'=>'once','ratio'=>10,'amount'=>'0.00',
+    'renew_ratio'=>4,'renew_amount'=>'0.00']);
+orderSample(230,106,'new');$plugin->beforeOrderApplyCredit(['id'=>230]);
+verified(!Db::name(Schema::name('invite'))->where('client_id',106)->count(),
+    'balance prepayment prepares commission without early binding');
+markPaid(230);$plugin->orderPaid(['id'=>230]);
+verified((int)Db::name(Schema::name('invite'))->where('client_id',106)->value('promoter_id')===(int)$second['id']
+    && !Db::name(Schema::name('invite_candidate'))->where('client_id',106)->count()
+    && Db::name(Schema::name('paid_intent'))->where('order_id',230)->count()===1
+    && (int)(reward(230)['promoter_id']??0)===(int)$second['id'],
+    'confirmed balance payment binds once and preserves its commission receipt');
+$plugin->orderPaid(['id'=>230]);
+verified(Db::name(Schema::name('invite'))->where('client_id',106)->count()===1,
+    'repeat payment callback never rebinds');
+Db::name(Schema::name('promoter'))->where('id',$bonusPromoter['id'])->update(['withdrawable_amount'=>'20.00']);
+$key=str_repeat('d',32);$withdraw=Withdrawals::request(105,'10.00',$key,true);
+verified($withdraw===Withdrawals::request(105,'10.00',$key,true)
+    && Money::cents($withdraw['fee'])===100 && Money::cents($withdraw['payout_amount'])===900
+    && Money::cents(Db::name(Schema::name('promoter'))->where('id',$bonusPromoter['id'])->value('withdrawable_amount'))===1000,
+    'withdraw request is idempotent and reserves the gross amount');
+try { CreditTransfers::transfer(105,'11.00',str_repeat('f',32)); throw new RuntimeException('reserved funds spent twice'); }
+catch (\InvalidArgumentException $error) {}
+verified(Money::cents(Db::name(Schema::name('promoter'))->where('id',$bonusPromoter['id'])->value('withdrawable_amount'))===1000,
+    'reserved withdrawal cannot also transfer to native credit');
+$app->http->name('admin');fixtureRequest([],[],0,1);
+Withdrawals::review($withdraw['id'],1,'reject','synthetic rejection');
+verified(Money::cents(Db::name(Schema::name('promoter'))->where('id',$bonusPromoter['id'])->value('withdrawable_amount'))===2000,
+    'rejection releases reserved commission');
+$app->http->name('home');fixtureRequest([],[],105);
+$withdraw=Withdrawals::request(105,'10.00',str_repeat('e',32),true);
+$app->http->name('admin');fixtureRequest([],[],0,1);
+Withdrawals::review($withdraw['id'],1,'approve','');
+Withdrawals::recordPaid($withdraw['id'],1,'synthetic-bank-reference');
+verified(Db::name(Schema::name('withdraw_request'))->where('id',$withdraw['id'])->value('status')==='Paid'
+    && Money::cents(Db::name(Schema::name('promoter'))->where('id',$bonusPromoter['id'])->value('withdrawable_amount'))===1000,
+    'offline payout records evidence without releasing or sending funds');

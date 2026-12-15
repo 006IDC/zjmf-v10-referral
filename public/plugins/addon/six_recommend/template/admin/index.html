@@ -94,6 +94,26 @@
         <div class="bottom-box"><com-pagination v-if="holdTotal" :page="holdPage" :total="holdTotal" :limit="pageSize" :page-size-options="[pageSize]" @page-change="changeHoldPage"></com-pagination></div>
         <t-button v-if="canEdit" theme="default" @click="supplementVisible=true">原时快照补证</t-button>
       </t-tab-panel>
+      <t-tab-panel value="withdrawals" label="佣金提现">
+        <div class="common-header top">
+          <t-select v-model="withdrawStatus" style="width:180px" @change="loadWithdrawals(1)">
+            <t-option value="" label="全部状态"></t-option><t-option value="Pending" label="待审核"></t-option>
+            <t-option value="Approved" label="已批准"></t-option><t-option value="Rejected" label="已拒绝"></t-option>
+            <t-option value="Paid" label="已记录打款"></t-option>
+          </t-select>
+          <t-button theme="default" @click="loadWithdrawals(1)">刷新</t-button>
+        </div>
+        <t-alert theme="info" message="审核通过仅保留预留资金。线下完成打款后记录可回查凭据；此处不会自动付款。"></t-alert>
+        <t-table row-key="id" :data="withdrawRows" :columns="withdrawColumns" :loading="withdrawLoading" hover>
+          <template #status="{row}">{{withdrawStatusLabel(row.status)}}</template>
+          <template #op="{row}">
+            <t-button v-if="canManageWithdrawals && row.status==='Pending'" variant="text" @click="openWithdraw(row,'approve')">批准</t-button>
+            <t-button v-if="canManageWithdrawals && row.status==='Pending'" theme="danger" variant="text" @click="openWithdraw(row,'reject')">拒绝</t-button>
+            <t-button v-if="canManageWithdrawals && row.status==='Approved'" variant="text" @click="openWithdraw(row,'paid')">记录打款</t-button>
+          </template>
+        </t-table>
+        <div class="bottom-box"><com-pagination v-if="withdrawTotal" :page="withdrawPage" :total="withdrawTotal" :limit="20" :page-size-options="[20]" @page-change="loadWithdrawals"></com-pagination></div>
+      </t-tab-panel>
       <t-tab-panel value="settings" label="全局设置">
         <t-form v-if="canEdit" label-width="120px" @submit="saveConfirmation">
           <t-form-item label="一次结算确认天数"><t-input-number v-model="freezeDays" @change="confirmationDirty=true" :disabled="saving" :min="30" :max="365"></t-input-number></t-form-item>
@@ -106,9 +126,30 @@
           <t-form-item label="默认站内跳转"><t-input v-model="defaultLandingPath" placeholder="/regist.htm"></t-input></t-form-item>
           <t-form-item><t-button type="submit" :loading="saving">保存链接配置</t-button></t-form-item>
         </t-form>
+        <t-form v-if="canEdit" label-width="145px" @submit="savePolicy">
+          <t-form-item label="邀请绑定时机"><t-select v-model="financialPolicy.binding_mode"><t-option value="register" label="注册时绑定"></t-option><t-option value="first_paid" label="首次有效付款后绑定"></t-option></t-select></t-form-item>
+          <t-form-item><span>后续修改仅影响新注册用户，已绑定关系与待付款候选保持原规则。</span></t-form-item>
+          <t-form-item label="加入奖励存款"><t-switch v-model="financialPolicy.join_bonus_enabled"></t-switch></t-form-item>
+          <t-form-item label="加入奖励金额"><t-input v-model="financialPolicy.join_bonus_amount" placeholder="0.00"></t-input></t-form-item>
+          <t-form-item><span>仅新加入时发放一次，直接存入该客户的原生账户余额并记录流水。开启后可能被批量注册领取，请确认站点已有注册审核或风控。</span></t-form-item>
+          <t-form-item label="开放佣金提现"><t-switch v-model="financialPolicy.withdraw_enabled"></t-switch></t-form-item>
+          <t-form-item label="最低提现金额"><t-input v-model="financialPolicy.withdraw_min" placeholder="0.00"></t-input></t-form-item>
+          <t-form-item label="手续费方式"><t-select v-model="financialPolicy.withdraw_fee_mode"><t-option value="percent" label="按比例 (%)"></t-option><t-option value="fixed" label="固定金额 (元)"></t-option></t-select></t-form-item>
+          <t-form-item :label="financialPolicy.withdraw_fee_mode==='percent'?'手续费比例 (%)':'固定手续费 (元)'"><t-input v-model="financialPolicy.withdraw_fee" placeholder="0.00"></t-input></t-form-item>
+          <t-form-item><span>申请金额包含手续费。申请即预留佣金，拒绝则释放，批准后需核对站点现有收款档案并线下打款、记录凭据。</span></t-form-item>
+          <t-form-item><t-button type="submit" :loading="saving">保存推介与资金配置</t-button></t-form-item>
+        </t-form>
       </t-tab-panel>
     </t-tabs>
   </t-card>
+  <t-dialog :header="withdrawAction==='approve'?'批准提现':withdrawAction==='reject'?'拒绝提现':'记录线下打款'" :visible.sync="withdrawVisible" :footer="false" width="580px">
+    <p>申请 #{{withdrawTarget.id}} · 金额 {{withdrawTarget.amount}} 元 · 手续费 {{withdrawTarget.fee}} 元 · 实付 {{withdrawTarget.payout_amount}} 元</p>
+    <t-form label-width="130px" @submit="submitWithdraw">
+      <t-form-item v-if="withdrawAction==='reject'" label="拒绝原因"><t-textarea v-model="withdrawReason" :maxlength="500"></t-textarea></t-form-item>
+      <t-form-item v-if="withdrawAction==='paid'" label="线下打款凭据"><t-input v-model="withdrawReference" :maxlength="200" placeholder="银行流水或其他可回查编号"></t-input></t-form-item>
+      <t-form-item><t-button type="submit" :loading="saving">确认记录</t-button></t-form-item>
+    </t-form>
+  </t-dialog>
   <t-dialog header="商品返佣规则" :visible.sync="ruleVisible" :footer="false" width="620px">
     <t-form label-width="160px" @submit="saveRule">
       <t-form-item label="佣金结算方式">
