@@ -24,6 +24,7 @@
           invitedVisible:false,invitedRows:[],invitedPage:1,invitedTotal:0,invitedLoading:false,invitedPromoter:0,
           promoterRateVisible:false,promoterRate:{promoter_id:0,new_ratio:'',renew_ratio:''},
           canManagePromoters:false,canManageWithdrawals:false,withdrawRows:[],withdrawPage:1,withdrawTotal:0,withdrawStatus:'',withdrawLoading:false,withdrawVisible:false,withdrawAction:'',withdrawTarget:{},withdrawReason:'',withdrawReference:'',
+          salesAvailable:false,
           financialPolicy:{binding_mode:'register',join_bonus_enabled:false,join_bonus_amount:'0.00',withdraw_enabled:false,withdraw_min:'0.00',withdraw_fee:'0.00',withdraw_fee_mode:'percent',exclude_discounted:false,exclude_other_owner:false},policyDirty:false,linkDays:0,defaultLandingPath:'/regist.htm',linkPolicyDirty:false,
           filters: { product_id:'',promoter_client_id:'',status:'',from:'',to:'' }, appliedFilters: {}, awardTotal:'0.00', now: Date.now(),
           catalogProducts: [], groups: [], catalogKeyword: '', catalogGroup: 0, catalogPage: 1, catalogTotal: 0,
@@ -73,7 +74,9 @@
           const p=this.financialPolicy;
           if(['join_bonus_amount','withdraw_min','withdraw_fee'].some(k=>!/^\d{1,8}(?:\.\d{1,2})?$/.test(String(p[k]))))return this.$message.error('金额最多保留两位小数');
           this.policyDirty=true;
-          this.save('/policy',{...p,join_bonus_enabled:p.join_bonus_enabled?1:0,withdraw_enabled:p.withdraw_enabled?1:0,exclude_discounted:p.exclude_discounted?1:0,exclude_other_owner:p.exclude_other_owner?1:0});
+          const values={...p,join_bonus_enabled:p.join_bonus_enabled?1:0,withdraw_enabled:p.withdraw_enabled?1:0,exclude_discounted:p.exclude_discounted?1:0,exclude_other_owner:p.exclude_other_owner?1:0};
+          if(!this.salesAvailable)delete values.exclude_other_owner;
+          this.save('/policy',values);
         },
         async loadPromoters(page=1) {
           const ticket=++this.promoterSeq;
@@ -208,6 +211,7 @@
           try {
             const data = await this.request('', undefined, { page, hold_page: holdPage,...this.appliedFilters });
             if (version !== this.requestVersion) return;
+            this.salesAvailable = !!data.sales_available;
             this.canEdit = !!data.can_edit;
             this.canReviewRenewal = !!data.can_review_renewal;
             this.canManagePromoters = !!data.can_manage_promoters;

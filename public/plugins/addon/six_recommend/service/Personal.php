@@ -6,6 +6,19 @@ use app\common\model\ClientModel;
 
 final class Personal
 {
+    // Only inspect V10's active add-ons and registered events. Never open another add-on's tables.
+    public static function salesAvailable(): bool
+    {
+        $peer = 'SixDistribution';
+        $event = 'six_sales_owner_at_payment';
+        $active = Db::name('plugin')->where('module', 'addon')->where('status', 1)
+            ->whereIn('name', [$peer, 'IdcsmartSale'])->column('name');
+        if (count($active) !== 1 || !in_array($peer, $active, true)) return false;
+        return (bool) Db::name('plugin_hook')->where([
+            'module' => 'addon', 'plugin' => $peer, 'name' => $event, 'status' => 1,
+        ])->value('id') && method_exists(get_plugin_class($peer, 'addon'), parse_name($event, 1));
+    }
+
     public static function enabled(): bool
     {
         return (bool)Db::name('plugin')->where('module','addon')->where('name','SixRecommend')
