@@ -185,6 +185,11 @@ final class Accounting
                 || self::paymentHasRefund($order,$items)) {
                 return false;
             }
+            // Credit checkout prepares the reward before payment. Resolve optional
+            // owner/discount hooks only once the core confirms the paid order.
+            if (!empty($payload['rewards']) && self::excludedByStackingPolicy($orderId,$type,$items,Personal::paymentPolicy())) {
+                $payload=['rewards'=>[], 'excluded_by_stacking'=>true];
+            }
             Personal::bindPaidCandidate($order);
             $payloadJson = json_encode($payload,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);
             $now = time();
@@ -600,7 +605,6 @@ final class Accounting
                 if (!$promoterId) { return ['rewards'=>[]]; }
                 $net = self::netItems($items);
                 if ($net === null || array_sum($net)!==Money::cents($order['amount'])) { return false; }
-                if (self::excludedByStackingPolicy($orderId,$type,$items,$policy)) return ['rewards'=>[]];
                 $day = $policy['freeze_days'];
                 $now = time();
                 $groups = [];
