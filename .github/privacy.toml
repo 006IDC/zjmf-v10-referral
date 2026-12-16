@@ -54,6 +54,6 @@ regexes = ['''^auth(?:_clientarea)?\.php": ?"[a-f0-9]{64}"$''']
 [[allowlists]]
 targetRules = ["local-home"]
 condition = "AND"
-paths = ['''(?:^|/)addon/six_recommend/template/assets/home\.js$''']
+paths = ['''(?:^|[!/])addon/six_recommend/template/assets/home\.js$''']
 regexTarget = "line"
 regexes = ['''^\s*!document\.querySelector\('script\[src\^="/home/template/pc/default/js/home\.js"\]'\) \|\|\s*$''']
