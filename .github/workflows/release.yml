@@ -48,6 +48,8 @@ jobs:
           node tests/pagination.cjs
           node tests/credit.cjs
           node tests/join.cjs
+          node tests/native_admin.cjs
+          node tests/home.cjs
       - name: Scan verified packages for secrets and private data
         if: matrix.php == '8.3'
         run: bash .github/privacy.sh package

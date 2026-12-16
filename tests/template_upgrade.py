@@ -30,3 +30,11 @@ with zipfile.ZipFile(Path('dist') / release['installer']) as package:
             if path not in package.namelist() or query != '?v=' + release['version'][1:]:
                 raise SystemExit(f'{page.filename}: missing or stale asset {path}{query}')
 print(f'PASS {len(pages)} templates, ZIP time {stamp} > {previous}, versioned assets')
+
+# The stock V10 mobile fallback footer resolves some assets against the business theme.
+with zipfile.ZipFile(Path('dist') / release['installer']) as package:
+    base = 'addon/six_recommend/template/clientarea/'
+    if base + 'mobile/default/recommend.html' in package.namelist():
+        raise SystemExit('Stock mobile fallback would request missing footer components')
+    if b'class="referral-home-link" href="/home.htm"' not in package.read(base + 'pc/default/recommend.html'):
+        raise SystemExit('Missing mobile return path')

@@ -1,49 +1,218 @@
-<link rel="stylesheet" href="/plugins/addon/six_recommend/template/assets/referral.css?v=1.0.0">
-<section class="referral-program" data-referral="admin" aria-labelledby="referral-title">
-  <h1 id="referral-title">推介计划</h1>
-  <p role="status" data-status>正在加载…</p>
-  <div data-editor hidden>
-    <form data-confirmation>
-      <h2>确认期</h2>
-      <label>确认天数 <input name="freeze_days" type="number" min="30" max="365" required></label>
-      <button type="submit">保存确认期</button>
-    </form>
-    <form data-rule>
-      <h2>商品返佣规则</h2>
-      <label>商品 ID <input name="product_id" type="number" min="1" required></label>
-      <label>新购返佣比例 (%) <input name="ratio" type="number" min="0" max="100" required></label>
-      <label>新购最低付款金额 <input name="amount" inputmode="decimal" pattern="[0-9]+(\.[0-9]{1,2})?" required></label>
-      <label>续费返佣比例 (%) <input name="renew_ratio" type="number" min="0" max="100" required></label>
-      <label>续费最低付款金额 <input name="renew_amount" inputmode="decimal" pattern="[0-9]+(\.[0-9]{1,2})?" required></label>
-      <button type="submit">保存商品规则</button>
-    </form>
-    <form data-supplement>
-      <h2>原时返佣快照补证</h2>
-      <p>仅用于下方“缺少原生付款证据”或“缺少原时快照”的待核订单。先从付款时备份或日志取得完整返佣快照及推广归属、商品规则依据；当前配置不可代替原时资料。原生付款、履约、退款和金额不一致时仍待核。</p>
-      <label>原生订单 ID <input name="order_id" type="number" min="1" required></label>
-      <label>原时返佣快照 JSON <textarea name="snapshot" rows="8" required></textarea></label>
-      <label>原始凭据编号或路径 <input name="evidence_ref" minlength="10" maxlength="200" required></label>
-      <label>核对说明 <textarea name="note" rows="2" minlength="10" maxlength="500" required></textarea></label>
-      <button type="submit">核对并补证</button>
-    </form>
-  </div>
-  <h2>现行商品规则</h2>
-  <div class="referral-table"><table>
-    <thead><tr><th>商品 ID</th><th>新购比例 (%)</th><th>新购最低金额</th><th>续费比例 (%)</th><th>续费最低金额</th><th>操作</th></tr></thead>
-    <tbody data-rules></tbody>
-  </table></div>
-  <h2>佣金记录</h2>
-  <div class="referral-table"><table>
-    <thead><tr><th>订单</th><th>客户</th><th>推广者</th><th>商品</th><th>实付</th><th>佣金</th><th>退款</th><th>状态</th></tr></thead>
-    <tbody data-rewards></tbody>
-  </table></div>
-  <div class="referral-pagination"><button type="button" data-prev>上一页</button><span data-page></span><button type="button" data-next>下一页</button></div>
-  <h2>待核对或重试</h2>
-  <p>缺付款证据：核查原生交易行及余额流水。缺原时快照：从付款时备份或日志取得原始返佣资料；没有原始资料时维持待核，不按当前比例补佣。</p>
-  <div class="referral-table"><table>
-    <thead><tr><th>订单</th><th>状态</th><th>原因</th></tr></thead>
-    <tbody data-holds></tbody>
-  </table></div>
-  <div class="referral-pagination"><button type="button" data-hold-prev>上一页</button><span data-hold-page></span><button type="button" data-hold-next>下一页</button></div>
-</section>
-<script src="/plugins/addon/six_recommend/template/assets/referral.js?v=1.0.0"></script>
+<div id="content" class="six-recommend" v-cloak>
+  <com-config><t-card class="list-card-container">
+    <t-tabs v-model="tab" @change="changeTab">
+      <t-tab-panel value="catalog" label="选择商品">
+        <div class="common-header top" style="gap:12px;justify-content:flex-start;flex-wrap:wrap;margin:16px 0">
+          <t-select style="width:210px" v-model="catalogGroup" placeholder="全部分类" clearable @change="loadCatalog(1)">
+            <t-option :value="0" label="全部分类"></t-option>
+            <t-option v-for="group in groups" :key="group.id" :value="group.id" :label="group.name+'（'+group.id+'）'"></t-option>
+          </t-select>
+          <t-input style="width:260px" clearable @clear="catalogKeyword='';loadCatalog(1)" v-model="catalogKeyword" placeholder="搜索商品名称或 ID" @enter="loadCatalog(1)"></t-input>
+          <t-button theme="default" @click="loadCatalog(1)">搜索</t-button>
+          <t-button v-if="selectedProducts.length" theme="default" variant="text" @click="selectedProducts=[]">清空选择</t-button>
+          <t-button v-if="canEdit" style="margin-left:auto" :disabled="!selectedProducts.length" @click="openBatch">批量添加规则（{{selectedProducts.length}}）</t-button>
+        </div>
+        <t-table row-key="id" :data="catalogProducts" :columns="catalogColumns" :loading="catalogLoading" hover>
+          <template #select="{row}"><t-checkbox v-if="canEdit" :disabled="!!ruleFor(row.id) || !!Number(row.hidden)" :checked="selectedProducts.includes(row.id)" @change="toggleSelected(row.id)"></t-checkbox></template>
+          <template #hidden="{row}"><t-tag variant="light" :theme="Number(row.hidden)?'default':'success'">{{Number(row.hidden)?'已隐藏':'显示中'}}</t-tag></template>
+          <template #rule_info="{row}"><span v-if="ruleFor(row.id)">{{Number(ruleFor(row.id).enabled)===0 && ruleFor(row.id).enabled!==null?'已停用':('新购 '+ruleFor(row.id).ratio+'% · 续费 '+ruleFor(row.id).renew_ratio+'%')}}</span><span v-else>未配置</span></template>
+          <template #op="{row}"><t-button v-if="canEdit && (!Number(row.hidden) || ruleFor(row.id))" theme="primary" variant="text" @click="configureProduct(row)">{{ruleFor(row.id)?'编辑':'配置'}}</t-button></template>
+        </t-table>
+        <div class="bottom-box"><com-pagination v-if="catalogTotal" :page="catalogPage" :total="catalogTotal" :limit="20" :page-size-options="[20]" @page-change="loadCatalog"></com-pagination></div>
+      </t-tab-panel>
+      <t-tab-panel value="rules" label="商品规则">
+        <t-alert v-if="rules.some(r => !r.settlement)" theme="warning" message="请逐项编辑未确认的商品规则，选择结算方式后再接收订单。"></t-alert>
+        <div class="common-header top"><t-button v-if="canEdit" @click="tab='catalog';loadCatalog(1)">添加规则</t-button></div>
+        <div style="overflow-x:auto"><t-table row-key="product_id" :data="rules" :columns="ruleColumns" :loading="loading" style="min-width:1450px" hover>
+          <template #settlement="{row}">{{row.settlement==='daily'?'按日结算':row.settlement==='once'?'确认期后一次结算':'请编辑确认'}}</template>
+          <template #enabled="{row}"><t-tag :theme="row.enabled===null || Number(row.enabled)===1?'success':'default'">{{row.enabled===null || Number(row.enabled)===1?'启用':'停用'}}</t-tag></template>
+          <template #op="{row}">
+            <t-button v-if="canEdit" theme="default" variant="text" @click="editRule(row)">编辑</t-button>
+            <t-button v-if="canEdit" theme="default" variant="text" @click="toggleRule(row)">{{row.enabled===null || Number(row.enabled)===1?'停用':'启用'}}</t-button>
+            <t-button v-if="canEdit" theme="danger" variant="text" @click="askRemove(row)">删除</t-button>
+          </template>
+        </t-table></div>
+      </t-tab-panel>
+      <t-tab-panel value="featured" label="主打推广商品">
+        <t-alert theme="info" message="先在商品规则中设置落地页，再按显示顺序选择主打商品。推广链接先记录邀请，再跳转到同站落地页。"></t-alert>
+        <t-table row-key="product_id" :data="featuredRows" :columns="featuredColumns" hover>
+          <template #op="{row}">
+            <t-button v-if="canEdit" theme="default" variant="text" @click="moveFeatured(row,-1)">上移</t-button>
+            <t-button v-if="canEdit" theme="default" variant="text" @click="moveFeatured(row,1)">下移</t-button>
+            <t-button v-if="canEdit" theme="danger" variant="text" @click="removeFeatured(row)">移出</t-button>
+          </template>
+        </t-table>
+        <t-select v-if="canEdit" v-model="featuredChoice" placeholder="选择已配置落地页的商品" clearable>
+          <t-option v-for="row in eligibleFeatured" :key="row.product_id" :value="row.product_id" :label="row.product_name+'（'+row.product_id+'）'"></t-option>
+        </t-select>
+        <t-button v-if="canEdit" :disabled="!featuredChoice" @click="addFeatured">添加主打商品</t-button>
+      </t-tab-panel>
+      <t-tab-panel value="promoters" label="推介人与受邀用户">
+        <div class="common-header top">
+          <t-input style="width:280px" v-model="promoterKeyword" placeholder="推介人名称或用户 ID" @enter="loadPromoters(1)"></t-input>
+          <t-button @click="loadPromoters(1)">搜索</t-button>
+        </div>
+        <t-table row-key="id" :data="promoters" :columns="promoterColumns" :loading="promoterLoading" hover>
+          <template #op="{row}">
+            <t-button theme="default" variant="text" @click="showInvited(row)">受邀用户</t-button>
+            <t-button v-if="canManagePromoters" theme="default" variant="text" @click="editPromoterRate(row)">专属比例</t-button>
+          </template>
+        </t-table>
+        <div class="bottom-box"><com-pagination v-if="promoterTotal" :page="promoterPage" :total="promoterTotal" :limit="20" :page-size-options="[20]" @page-change="loadPromoters"></com-pagination></div>
+      </t-tab-panel>
+      <t-tab-panel value="rewards" label="佣金记录">
+        <div class="common-header top">
+          <t-input v-model="filters.product_id" placeholder="商品 ID"></t-input>
+          <t-input v-model="filters.promoter_client_id" placeholder="推介人用户 ID"></t-input>
+          <t-select v-model="filters.status" placeholder="全部状态" clearable>
+            <t-option value="" label="全部状态"></t-option><t-option value="Pending" label="待确认"></t-option>
+            <t-option value="Active" label="已确认"></t-option><t-option value="Invalid" label="已失效"></t-option>
+            <t-option value="Frozen" label="已冻结"></t-option>
+          </t-select>
+          <t-date-picker v-model="filters.from" placeholder="开始日期"></t-date-picker>
+          <t-date-picker v-model="filters.to" placeholder="结束日期"></t-date-picker>
+          <t-button @click="applyFilters">筛选</t-button>
+          <t-button theme="default" @click="clearFilters">清空</t-button>
+        </div>
+        <p>筛选结果 {{total}} 条，当前佣金合计 {{awardTotal}} 元。</p>
+        <t-table row-key="order_id" :data="rewards" :columns="rewardColumns" :loading="loading" hover>
+          <template #status="{row}">{{statusLabel(row.status)}}</template>
+          <template #due_time="{row}">{{countdown(row)}}</template>
+        </t-table>
+        <div class="bottom-box"><com-pagination v-if="total" :page="page" :total="total" :limit="pageSize" :page-size-options="[pageSize]" @page-change="changePage"></com-pagination></div>
+      </t-tab-panel>
+      <t-tab-panel value="holds" label="待核对或重试">
+        <t-alert theme="warning" message="缺少原时资料时维持待核，不能按当前规则补佣。"></t-alert>
+        <t-table row-key="order_id" :data="holds" :columns="holdColumns" :loading="loading" hover>
+          <template #status="{row}">{{statusLabel(row.status)}}</template>
+          <template #review="{row}">
+            <t-button v-if="canReviewRenewal && row.type==='renew' && ['renewal_fulfilment_pending','official_payment_evidence_missing','historical_snapshot_missing'].includes(row.reason)" theme="default" variant="text" @click="reviewRenewal(row)">核对履约</t-button>
+            <span v-else>—</span>
+          </template>
+          <template #reason="{row}">{{reasonLabel(row.reason)}}</template>
+        </t-table>
+        <div class="bottom-box"><com-pagination v-if="holdTotal" :page="holdPage" :total="holdTotal" :limit="pageSize" :page-size-options="[pageSize]" @page-change="changeHoldPage"></com-pagination></div>
+        <t-button v-if="canEdit" theme="default" @click="supplementVisible=true">原时快照补证</t-button>
+      </t-tab-panel>
+      <t-tab-panel value="withdrawals" label="佣金提现">
+        <div class="common-header top">
+          <t-select v-model="withdrawStatus" style="width:180px" @change="loadWithdrawals(1)">
+            <t-option value="" label="全部状态"></t-option><t-option value="Pending" label="待审核"></t-option>
+            <t-option value="Approved" label="已批准"></t-option><t-option value="Rejected" label="已拒绝"></t-option>
+            <t-option value="Paid" label="已记录打款"></t-option>
+          </t-select>
+          <t-button theme="default" @click="loadWithdrawals(1)">刷新</t-button>
+        </div>
+        <t-alert theme="info" message="审核通过仅保留预留资金。先按收款资料编号核对站内工单或已登记收款方式，线下完成打款后记录可回查凭据；此处不会自动付款。"></t-alert>
+        <t-table row-key="id" :data="withdrawRows" :columns="withdrawColumns" :loading="withdrawLoading" hover>
+          <template #payout_profile_ref="{row}">{{row.payout_profile_ref || "旧申请未提供"}}</template>
+          <template #status="{row}">{{withdrawStatusLabel(row.status)}}</template>
+          <template #op="{row}">
+            <t-button v-if="canManageWithdrawals && row.status==='Pending'" variant="text" @click="openWithdraw(row,'approve')">批准</t-button>
+            <t-button v-if="canManageWithdrawals && row.status==='Pending'" theme="danger" variant="text" @click="openWithdraw(row,'reject')">拒绝</t-button>
+            <t-button v-if="canManageWithdrawals && row.status==='Approved'" variant="text" @click="openWithdraw(row,'paid')">记录打款</t-button>
+          </template>
+        </t-table>
+        <div class="bottom-box"><com-pagination v-if="withdrawTotal" :page="withdrawPage" :total="withdrawTotal" :limit="20" :page-size-options="[20]" @page-change="loadWithdrawals"></com-pagination></div>
+      </t-tab-panel>
+      <t-tab-panel value="settings" label="全局设置">
+        <t-form v-if="canEdit" label-width="120px" @submit="saveConfirmation">
+          <t-form-item label="一次结算确认天数"><t-input-number v-model="freezeDays" @change="confirmationDirty=true" :disabled="saving" :min="30" :max="365"></t-input-number></t-form-item>
+          <t-form-item><t-button type="submit" :loading="saving">保存确认期</t-button></t-form-item>
+        </t-form>
+        <t-alert v-else theme="info" message="当前账号没有修改权限"></t-alert>
+        <t-form v-if="canEdit" label-width="145px" @submit="saveLinkPolicy">
+          <t-form-item label="推广链接有效天数"><t-input-number v-model="linkDays" :min="0" :max="3650"></t-input-number></t-form-item>
+          <t-form-item><span>0 表示长期有效。修改后仅影响链接的后续访问，已有受邀关系和佣金保持。</span></t-form-item>
+          <t-form-item label="默认站内跳转"><t-input v-model="defaultLandingPath" placeholder="/regist.htm"></t-input></t-form-item>
+          <t-form-item><t-button type="submit" :loading="saving">保存链接配置</t-button></t-form-item>
+        </t-form>
+        <t-form v-if="canEdit" label-width="145px" @submit="savePolicy">
+          <t-form-item label="邀请绑定时机"><t-select v-model="financialPolicy.binding_mode"><t-option value="register" label="注册时绑定"></t-option><t-option value="first_paid" label="首次有效付款后绑定"></t-option></t-select></t-form-item>
+          <t-form-item><span>后续修改仅影响新注册用户，已绑定关系与待付款候选保持原规则。</span></t-form-item>
+          <t-form-item label="加入奖励存款"><t-switch v-model="financialPolicy.join_bonus_enabled"></t-switch></t-form-item>
+          <t-form-item label="加入奖励金额"><t-input v-model="financialPolicy.join_bonus_amount" placeholder="0.00"></t-input></t-form-item>
+          <t-form-item><span>仅新加入时发放一次，直接存入该客户的原生账户余额并记录流水。开启后可能被批量注册领取，请确认站点已有注册审核或风控。</span></t-form-item>
+          <t-form-item label="开放佣金提现"><t-switch v-model="financialPolicy.withdraw_enabled"></t-switch></t-form-item>
+          <t-form-item label="最低提现金额"><t-input v-model="financialPolicy.withdraw_min" placeholder="0.00"></t-input></t-form-item>
+          <t-form-item label="手续费方式"><t-select v-model="financialPolicy.withdraw_fee_mode"><t-option value="percent" label="按比例 (%)"></t-option><t-option value="fixed" label="固定金额 (元)"></t-option></t-select></t-form-item>
+          <t-form-item :label="financialPolicy.withdraw_fee_mode==='percent'?'手续费比例 (%)':'固定手续费 (元)'"><t-input v-model="financialPolicy.withdraw_fee" placeholder="0.00"></t-input></t-form-item>
+          <t-form-item><span>申请金额包含手续费。申请即预留佣金，拒绝则释放，批准后需核对站点现有收款档案并线下打款、记录凭据。</span></t-form-item>
+          <t-form-item><t-button type="submit" :loading="saving">保存推介与资金配置</t-button></t-form-item>
+        </t-form>
+      </t-tab-panel>
+    </t-tabs>
+  </t-card>
+  <t-dialog :header="withdrawAction==='approve'?'批准提现':withdrawAction==='reject'?'拒绝提现':'记录线下打款'" :visible.sync="withdrawVisible" :footer="false" width="580px">
+    <p>申请 #{{withdrawTarget.id}} · 收款资料编号 {{withdrawTarget.payout_profile_ref || "旧申请未提供"}} · 金额 {{withdrawTarget.amount}} 元 · 手续费 {{withdrawTarget.fee}} 元 · 实付 {{withdrawTarget.payout_amount}} 元</p>
+    <t-form label-width="130px" @submit="submitWithdraw">
+      <t-form-item v-if="withdrawAction==='reject'" label="拒绝原因"><t-textarea v-model="withdrawReason" :maxlength="500"></t-textarea></t-form-item>
+      <t-form-item v-if="withdrawAction==='paid'" label="线下打款凭据"><t-input v-model="withdrawReference" :maxlength="200" placeholder="银行流水或其他可回查编号"></t-input></t-form-item>
+      <t-form-item><t-button type="submit" :loading="saving">确认记录</t-button></t-form-item>
+    </t-form>
+  </t-dialog>
+  <t-dialog header="商品返佣规则" :visible.sync="ruleVisible" :footer="false" width="620px">
+    <t-form label-width="160px" @submit="saveRule">
+      <t-form-item label="佣金结算方式">
+        <t-select v-model="rule.settlement" placeholder="请选择结算方式">
+          <t-option value="once" label="确认期后一次结算"></t-option>
+          <t-option value="daily" label="按服务期逐日结算"></t-option>
+        </t-select>
+      </t-form-item>
+      <t-form-item label="结算说明" v-if="rule.settlement==='daily'"><span>按服务期逐日确认，不使用一次结算确认期。</span></t-form-item>
+      <t-form-item label="商品"><t-input :value="rule.product_name ? rule.product_name+'（'+rule.product_id+'）' : String(rule.product_id)" readonly></t-input></t-form-item>
+      <t-form-item label="新购返佣比例 (%)"><t-input v-model="rule.ratio" type="number"></t-input></t-form-item>
+      <t-form-item label="新购最低付款金额"><t-input v-model="rule.amount"></t-input></t-form-item>
+      <t-form-item label="续费返佣比例 (%)"><t-input v-model="rule.renew_ratio" type="number"></t-input></t-form-item>
+      <t-form-item label="续费最低付款金额"><t-input v-model="rule.renew_amount"></t-input></t-form-item>
+      <t-form-item label="站内落地页路径"><t-input v-model="rule.landing_path" placeholder="如 /cart?product_id=123，清空将移出主打"></t-input></t-form-item>
+      <t-form-item><t-button type="submit" :loading="saving">保存商品规则</t-button></t-form-item>
+    </t-form>
+  </t-dialog>
+  <t-dialog header="批量添加返佣规则" :visible.sync="batchVisible" :footer="false" width="620px">
+    <t-alert theme="info" :message="'将为 '+selectedProducts.length+' 件尚无规则的商品添加相同返佣配置。已有规则会拒绝整批操作，不会覆盖。'"></t-alert>
+    <p style="margin:12px 0;overflow-wrap:anywhere">商品编号　{{selectedProducts.join('、')}}</p>
+    <t-form label-width="160px" @submit="saveBatch">
+      <t-form-item label="佣金结算方式"><t-select v-model="batch.settlement"><t-option value="once" label="确认期后一次结算"></t-option><t-option value="daily" label="按服务期逐日结算"></t-option></t-select></t-form-item>
+      <t-form-item label="新购返佣比例 (%)"><t-input v-model="batch.ratio" type="number"></t-input></t-form-item>
+      <t-form-item label="新购最低付款金额"><t-input v-model="batch.amount"></t-input></t-form-item>
+      <t-form-item label="续费返佣比例 (%)"><t-input v-model="batch.renew_ratio" type="number"></t-input></t-form-item>
+      <t-form-item label="续费最低付款金额"><t-input v-model="batch.renew_amount"></t-input></t-form-item>
+      <t-form-item><t-button type="submit" :loading="saving">确认批量添加</t-button></t-form-item>
+    </t-form>
+  </t-dialog>
+  <t-dialog header="删除商品规则" :visible.sync="removeVisible" @confirm="removeRule" @cancel="removeVisible=false">
+    <p>将停止商品 {{removeTarget && removeTarget.product_name}} 的后续返佣。已有订单佣金和付款时快照仍保留。</p>
+  </t-dialog>
+  <t-dialog header="推介人专属返佣比例" :visible.sync="promoterRateVisible" :footer="false" width="580px">
+    <t-alert theme="info" message="留空沿用商品规则。设为 0 表示该推介人对应业务不返佣。仅影响以后付款的订单。"></t-alert>
+    <t-form label-width="145px" @submit="savePromoterRate">
+      <t-form-item label="新购覆盖比例 (%)"><t-input v-model="promoterRate.new_ratio" placeholder="留空沿用商品规则"></t-input></t-form-item>
+      <t-form-item label="续费覆盖比例 (%)"><t-input v-model="promoterRate.renew_ratio" placeholder="留空沿用商品规则"></t-input></t-form-item>
+      <t-form-item><t-button type="submit" :loading="saving">保存专属比例</t-button></t-form-item>
+    </t-form>
+  </t-dialog>
+  <t-dialog header="受邀用户" :visible.sync="invitedVisible" :footer="false" width="700px">
+    <t-table row-key="client_id" :data="invitedRows" :columns="invitedColumns" :loading="invitedLoading" hover></t-table>
+    <com-pagination v-if="invitedTotal" :page="invitedPage" :total="invitedTotal" :limit="20" :page-size-options="[20]" @page-change="loadInvited"></com-pagination>
+  </t-dialog>
+  <t-dialog header="核对续费履约" :visible.sync="renewalVisible" :footer="false" width="580px">
+    <t-alert theme="warning" :message="'订单 '+renewal.order_id+'。请先核实本单每个实例均已完成续期。确认后将复核付款和退款，符合条件即可入账。'"></t-alert>
+    <t-form label-width="140px" @submit="saveRenewal">
+      <t-form-item label="履约凭据编号"><t-input v-model="renewal.evidence_ref" placeholder="可回查的服务日志编号或上游续费单号" :maxlength="200"></t-input></t-form-item>
+      <t-form-item label="核对说明"><t-textarea v-model="renewal.note" :maxlength="500"></t-textarea></t-form-item>
+      <t-form-item><t-button type="submit" :loading="saving">确认本单已续期</t-button></t-form-item>
+    </t-form>
+  </t-dialog>
+  <t-dialog header="原时返佣快照补证" :visible.sync="supplementVisible" :footer="false" width="700px">
+    <t-alert theme="warning" message="仅用于缺少付款证据或原时快照的待核订单。请从付款时备份或日志取得原始资料。"></t-alert>
+    <t-form label-width="145px" @submit="saveSupplement">
+      <t-form-item label="原生订单 ID"><t-input v-model="supplement.order_id" type="number"></t-input></t-form-item>
+      <t-form-item label="原时快照 JSON"><t-textarea v-model="supplement.snapshot" :autosize="{minRows:6,maxRows:12}"></t-textarea></t-form-item>
+      <t-form-item label="原始凭据编号或路径"><t-input v-model="supplement.evidence_ref"></t-input></t-form-item>
+      <t-form-item label="核对说明"><t-textarea v-model="supplement.note"></t-textarea></t-form-item>
+      <t-form-item><t-button type="submit" :loading="saving">核对并补证</t-button></t-form-item>
+    </t-form>
+  </t-dialog></com-config>
+</div>
+<script src="/plugins/addon/six_recommend/template/admin/admin.js?v=1.0.0"></script>

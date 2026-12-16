@@ -49,3 +49,11 @@ condition = "AND"
 paths = ['''^dist/six_recommend[-_][a-z0-9._-]+\.zip!addon/six_recommend/v10-manifest\.json$''']
 regexTarget = "match"
 regexes = ['''^auth(?:_clientarea)?\.php": ?"[a-f0-9]{64}"$''']
+
+# V10 default theme URL in the home-page script selector.
+[[allowlists]]
+targetRules = ["local-home"]
+condition = "AND"
+paths = ['''(?:^|[!/])addon/six_recommend/template/assets/home\.js$''']
+regexTarget = "line"
+regexes = ['''^\s*!document\.querySelector\('script\[src\^="/home/template/pc/default/js/home\.js"\]'\) \|\|\s*$''']
