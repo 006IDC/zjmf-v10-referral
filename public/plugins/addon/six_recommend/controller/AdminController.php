@@ -1,7 +1,6 @@
 <?php
 namespace addon\six_recommend\controller;
 
-use addon\six_recommend\service\{Accounting,Catalog,Money,Personal,Promoters,RenewalProof,Withdrawals};
 use app\admin\model\AuthRuleModel;
 
 class AdminController extends \app\event\controller\PluginAdminBaseController
@@ -27,16 +26,16 @@ class AdminController extends \app\event\controller\PluginAdminBaseController
                     throw new \InvalidArgumentException('日期格式无效');
                 }
             }
-            $overview = Accounting::overview($page, $holdPage,$filter);
+            $overview = \addon\six_recommend\service\Accounting::overview($page, $holdPage,$filter);
             $overview['can_edit'] = self::allowed('saveRule') && self::allowed('saveConfirmation');
             $overview['can_review_renewal'] = self::allowed('reviewRenewal');
             $overview['can_manage_promoters'] = self::allowed('setPromoterRate');
             $overview['can_manage_withdrawals'] = self::allowed('withdrawReview');
             foreach (['binding_mode','join_bonus_enabled','join_bonus_amount','withdraw_enabled','withdraw_min','withdraw_fee','withdraw_fee_mode'] as $key) {
-                $overview[$key]=Personal::setting($key);
+                $overview[$key]=\addon\six_recommend\service\Personal::setting($key);
             }
-            $overview['link_days'] = (int)Personal::setting('link_days');
-            $overview['default_landing_path'] = Personal::setting('default_landing_path') ?: '/regist.htm';
+            $overview['link_days'] = (int)\addon\six_recommend\service\Personal::setting('link_days');
+            $overview['default_landing_path'] = \addon\six_recommend\service\Personal::setting('default_landing_path') ?: '/regist.htm';
             return $overview;
         });
     }
@@ -56,7 +55,7 @@ class AdminController extends \app\event\controller\PluginAdminBaseController
                 if (!is_string($path)) throw new \InvalidArgumentException('落地页路径无效');
                 $row['landing_path']=$path;
             }
-            return Personal::saveRule($row);
+            return \addon\six_recommend\service\Personal::saveRule($row);
         });
     }
 
@@ -71,7 +70,7 @@ class AdminController extends \app\event\controller\PluginAdminBaseController
                 if (!is_string($amount) || !preg_match('/^\d{1,12}(?:\.\d{1,2})?$/D',$amount)) {
                     throw new \InvalidArgumentException('最低付款金额最多保留两位小数');
                 }
-                $row[$field] = Money::fromCents(Money::cents($amount));
+                $row[$field] = \addon\six_recommend\service\Money::fromCents(\addon\six_recommend\service\Money::cents($amount));
             }
             return $row;
     }
@@ -81,7 +80,7 @@ class AdminController extends \app\event\controller\PluginAdminBaseController
         return $this->withAdmin('overview',static function () {
             $keyword=trim((string)request()->param('keyword',''));
             if (mb_strlen($keyword)>80) throw new \InvalidArgumentException('搜索词过长');
-            return Catalog::products($keyword,self::integer(request()->param('group_id',0),0,2147483647),
+            return \addon\six_recommend\service\Catalog::products($keyword,self::integer(request()->param('group_id',0),0,2147483647),
                 self::integer(request()->param('page',1),1,10000));
         });
     }
@@ -91,7 +90,7 @@ class AdminController extends \app\event\controller\PluginAdminBaseController
         return $this->withAdmin('saveRule',static function () {
             $ids=request()->param('product_ids');
             if (!is_array($ids) || !$ids || count($ids)>50) throw new \InvalidArgumentException('每次请选择 1 至 50 件商品');
-            return Catalog::addMany(array_map(static function ($value) {
+            return \addon\six_recommend\service\Catalog::addMany(array_map(static function ($value) {
                 return self::integer($value,1,2147483647);
             },$ids),self::ruleFields());
         });
@@ -102,14 +101,14 @@ class AdminController extends \app\event\controller\PluginAdminBaseController
         return $this->withAdmin('saveRule',static function () {
             $enabled=request()->param('enabled');
             if (!in_array($enabled,[0,1,'0','1'],true)) throw new \InvalidArgumentException('启停值无效');
-            return Catalog::setEnabled(self::integer(request()->param('product_id'),1,2147483647),(bool)$enabled);
+            return \addon\six_recommend\service\Catalog::setEnabled(self::integer(request()->param('product_id'),1,2147483647),(bool)$enabled);
         });
     }
 
     public function removeRule()
     {
         return $this->withAdmin('saveRule',static function () {
-            return Catalog::remove(self::integer(request()->param('product_id'),1,2147483647));
+            return \addon\six_recommend\service\Catalog::remove(self::integer(request()->param('product_id'),1,2147483647));
         });
     }
 
@@ -118,7 +117,7 @@ class AdminController extends \app\event\controller\PluginAdminBaseController
         return $this->withAdmin('saveRule',static function () {
             $path=request()->param('landing_path');
             if (!is_string($path)) throw new \InvalidArgumentException('落地页路径无效');
-            return Catalog::landing(self::integer(request()->param('product_id'),1,2147483647),$path);
+            return \addon\six_recommend\service\Catalog::landing(self::integer(request()->param('product_id'),1,2147483647),$path);
         });
     }
 
@@ -127,7 +126,7 @@ class AdminController extends \app\event\controller\PluginAdminBaseController
         return $this->withAdmin('saveRule',static function () {
             $ids=request()->param('product_ids');
             if (!is_array($ids) || count($ids)>20) throw new \InvalidArgumentException('主打商品最多 20 件');
-            return Catalog::setFeatured(array_map(static function ($value) {
+            return \addon\six_recommend\service\Catalog::setFeatured(array_map(static function ($value) {
                 return self::integer($value,1,2147483647);
             },$ids));
         });
@@ -138,14 +137,14 @@ class AdminController extends \app\event\controller\PluginAdminBaseController
         return $this->withAdmin('overview',static function () {
             $keyword=trim((string)request()->param('keyword',''));
             if (mb_strlen($keyword)>80) throw new \InvalidArgumentException('搜索词过长');
-            return Promoters::list($keyword,self::integer(request()->param('page',1),1,10000));
+            return \addon\six_recommend\service\Promoters::list($keyword,self::integer(request()->param('page',1),1,10000));
         });
     }
 
     public function invited()
     {
         return $this->withAdmin('overview',static function () {
-            return Promoters::invited(self::integer(request()->param('promoter_id'),1,2147483647),
+            return \addon\six_recommend\service\Promoters::invited(self::integer(request()->param('promoter_id'),1,2147483647),
                 self::integer(request()->param('page',1),1,10000));
         });
     }
@@ -157,7 +156,7 @@ class AdminController extends \app\event\controller\PluginAdminBaseController
                 $value=request()->param($name);
                 return $value===null || $value==='' ? null : self::integer($value,0,100);
             };
-            return Promoters::saveRate(self::integer(request()->param('promoter_id'),1,2147483647),
+            return \addon\six_recommend\service\Promoters::saveRate(self::integer(request()->param('promoter_id'),1,2147483647),
                 $parse('new_ratio'),$parse('renew_ratio'));
         });
     }
@@ -167,7 +166,7 @@ class AdminController extends \app\event\controller\PluginAdminBaseController
         return $this->withAdmin('saveConfirmation',static function () {
             $path=request()->param('default_landing_path');
             if (!is_string($path)) throw new \InvalidArgumentException('默认落地页路径无效');
-            return Personal::saveLinkPolicy(self::integer(request()->param('link_days'),0,3650),$path);
+            return \addon\six_recommend\service\Personal::saveLinkPolicy(self::integer(request()->param('link_days'),0,3650),$path);
         });
     }
 
@@ -181,14 +180,14 @@ class AdminController extends \app\event\controller\PluginAdminBaseController
                 $policy[$field]=in_array($field,['join_bonus_enabled','withdraw_enabled'],true)
                     ? self::integer($value,0,1) : $value;
             }
-            return Personal::saveFinancialPolicy($policy);
+            return \addon\six_recommend\service\Personal::saveFinancialPolicy($policy);
         });
     }
 
     public function withdrawals()
     {
         return $this->withAdmin('withdrawals',static function () {
-            return Withdrawals::queue(self::integer(request()->param('page',1),1,10000),
+            return \addon\six_recommend\service\Withdrawals::queue(self::integer(request()->param('page',1),1,10000),
                 (string)request()->param('status',''));
         });
     }
@@ -196,7 +195,7 @@ class AdminController extends \app\event\controller\PluginAdminBaseController
     public function withdrawReview()
     {
         return $this->withAdmin('withdrawReview',static function () {
-            return Withdrawals::review(self::integer(request()->param('id'),1,2147483647),
+            return \addon\six_recommend\service\Withdrawals::review(self::integer(request()->param('id'),1,2147483647),
                 (int)get_admin_id(),(string)request()->param('decision',''),trim((string)request()->param('reason','')));
         });
     }
@@ -204,7 +203,7 @@ class AdminController extends \app\event\controller\PluginAdminBaseController
     public function withdrawPaid()
     {
         return $this->withAdmin('withdrawPaid',static function () {
-            return Withdrawals::recordPaid(self::integer(request()->param('id'),1,2147483647),
+            return \addon\six_recommend\service\Withdrawals::recordPaid(self::integer(request()->param('id'),1,2147483647),
                 (int)get_admin_id(),trim((string)request()->param('payout_reference','')));
         });
     }
@@ -216,10 +215,10 @@ class AdminController extends \app\event\controller\PluginAdminBaseController
             $ref=request()->param('evidence_ref');
             $note=request()->param('note');
             if (!is_string($ref) || !is_string($note)
-                || !RenewalProof::record($id,(int)get_admin_id(),trim($ref),trim($note))) {
+                || !\addon\six_recommend\service\RenewalProof::record($id,(int)get_admin_id(),trim($ref),trim($note))) {
                 throw new \DomainException('未确认续费履约，请核对订单、客户、商品和实例到期时间');
             }
-            return ['order_id'=>$id,'accounted'=>Accounting::paid($id,'renew')];
+            return ['order_id'=>$id,'accounted'=>\addon\six_recommend\service\Accounting::paid($id,'renew')];
         });
     }
 
@@ -227,7 +226,7 @@ class AdminController extends \app\event\controller\PluginAdminBaseController
     {
         return $this->withAdmin('saveConfirmation',static function () {
             $days = self::integer(request()->param('freeze_days'),30,365);
-            return Personal::saveConfirmation($days);
+            return \addon\six_recommend\service\Personal::saveConfirmation($days);
         });
     }
 
@@ -241,7 +240,7 @@ class AdminController extends \app\event\controller\PluginAdminBaseController
             if (!is_string($snapshot) || !is_string($reference) || !is_string($note)) {
                 throw new \InvalidArgumentException('补证内容格式无效');
             }
-            return ['order_id'=>$orderId,'recorded'=>Accounting::supplement((int)get_admin_id(),$orderId,
+            return ['order_id'=>$orderId,'recorded'=>\addon\six_recommend\service\Accounting::supplement((int)get_admin_id(),$orderId,
                 $snapshot,trim($reference),trim($note))];
         });
     }
@@ -266,7 +265,7 @@ class AdminController extends \app\event\controller\PluginAdminBaseController
         if (!self::allowed('overview') || !self::allowed($action)) {
             return json(['status'=>404,'msg'=>'当前账号没有此操作权限']);
         }
-        if (!Personal::enabled()) {
+        if (!\addon\six_recommend\service\Personal::enabled()) {
             return json(['status'=>404,'msg'=>'推介计划当前不可用']);
         }
         try {
