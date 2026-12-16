@@ -10,6 +10,6 @@
 
 请使用本次随附的 ZIP 和校验文件。[安装及使用说明](INSTALLATION.md)
 
-本地候选解压至站点的 `public/plugins/`，核对入口目录 `public/plugins/addon/six_recommend/`。请使用本轮随包提供的校验值。
+将本页安装包解压至站点的 `public/plugins/`，核对入口目录 `public/plugins/addon/six_recommend/`。请使用本轮随包提供的校验值。
 
-仅供核对此前发行的[历史安装包](https://github.com/006IDC/zjmf-v10-referral/releases/download/v1.0.0/six_recommend-1.0.0.zip)和[历史校验值](https://github.com/006IDC/zjmf-v10-referral/releases/download/v1.0.0/SHA256SUMS.txt)与本地候选不同。
+下载[安装包](https://github.com/006IDC/zjmf-v10-referral/releases/download/v1.0.0-r2/six_recommend-1.0.0.zip)和[校验值](https://github.com/006IDC/zjmf-v10-referral/releases/download/v1.0.0-r2/SHA256SUMS.txt)。

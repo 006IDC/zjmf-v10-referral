@@ -2,9 +2,7 @@
 
 客户分享邀请链接，好友注册并购买指定商品后，推荐人可获得佣金。已确认的佣金可转入账户余额；站点开放后也可申请线下佣金提现。
 
-> 以下 GitHub v1.0.0 链接指向此前的公开包，不含本次独立结算改造。测试本版请使用随附的候选 ZIP，按 SHA-256 核对，勿用同版本号替换已安装的站点。
-
-[历史公开包 six_recommend-1.0.0.zip](https://github.com/006IDC/zjmf-v10-referral/releases/download/v1.0.0/six_recommend-1.0.0.zip) · [下载校验文件](https://github.com/006IDC/zjmf-v10-referral/releases/download/v1.0.0/SHA256SUMS.txt) · [适用环境](COMPATIBILITY.md)
+[下载 six_recommend-1.0.0.zip](https://github.com/006IDC/zjmf-v10-referral/releases/download/v1.0.0-r2/six_recommend-1.0.0.zip) · [下载校验文件](https://github.com/006IDC/zjmf-v10-referral/releases/download/v1.0.0-r2/SHA256SUMS.txt) · [适用环境](COMPATIBILITY.md)
 
 ## 首次安装
 
@@ -12,7 +10,7 @@
 
 PHP 需要 BCMath、PDO MySQL。给操作员分配查看和编辑权限，确认 V10 每五分钟的计划任务正常运行。
 
-1. 取得随附候选 ZIP。要核对文件是否完整，可以计算 ZIP 的 SHA-256，和校验文件中对应的值比较。如果不同，请重新下载。
+1. 下载本页安装包。要核对文件是否完整，可以计算 ZIP 的 SHA-256，和校验文件中对应的值比较。如果不同，请重新下载。
 2. 在电脑上解压，打开 `addon` 文件夹，找到 `six_recommend`。
 3. 用服务器面板的文件管理器或 SFTP 打开 V10 网站根目录。这里应能看到 `config.php`、`vendor` 和 `public`。
 4. 进入 `public/plugins/addon/`，上传整个 `six_recommend` 文件夹。上传后应能找到下面这个文件。
