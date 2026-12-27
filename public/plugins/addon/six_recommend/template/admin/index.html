@@ -1,6 +1,35 @@
+<link rel="stylesheet" href="/plugins/addon/six_recommend/template/assets/alliance.css?v=1.2.0">
+<link rel="stylesheet" href="/plugins/addon/six_recommend/template/assets/channels.css?v=1.2.0">
+<link rel="stylesheet" href="/plugins/addon/six_recommend/template/assets/league.css?v=1.2.0">
+<link rel="stylesheet" href="/plugins/addon/six_recommend/template/assets/campaigns.css?v=1.2.0">
 <div id="content" class="six-recommend" v-cloak>
   <com-config><t-card class="list-card-container">
     <t-tabs v-model="tab" @change="changeTab">
+      <t-tab-panel v-if="can_channels" value="channels" label="推广渠道"><div class="six-channels" id="six-panel-channels"></div></t-tab-panel>
+      <t-tab-panel v-if="can_league" value="league" label="拉新榜"><div class="six-league" id="six-panel-league"></div></t-tab-panel>
+      <t-tab-panel v-if="can_campaigns" value="campaigns" label="任务报备"><div class="six-campaigns" id="six-panel-campaigns"></div></t-tab-panel>
+      <t-tab-panel value="alliance" label="阶梯返佣" v-if="alliance">
+        <section class="sr-rules">
+          <h2>按累计有效新客加佣</h2>
+          <p>每位新客只计一次。首次付费新购产生有效且已确认的佣金后计入，待确认、冻结、全额退款及退款审核中的订单不计入。</p>
+          <label class="sr-toggle"><input type="checkbox" v-model="alliance.enabled" :disabled="!canAlliance || tierSaving" @change="tierDirty=true">启用新购阶梯返佣</label>
+          <div class="sr-steps">
+            <div class="sr-step" v-for="(step,i) in alliance.tiers" :key="i">
+              <h3>{{['新锐推广员','进阶推广员','金牌推广员'][i]}}</h3>
+              <label>累计有效新客（人）<input type="number" min="1" max="999999" step="1" v-model="step.buyers" @input="tierDirty=true" :disabled="!canAlliance || tierSaving"></label>
+              <label>加佣（百分点）<input type="number" min="1" max="20" step="1" v-model="step.bonus" @input="tierDirty=true" :disabled="!canAlliance || tierSaving"></label>
+              <p>基础 10% 时，达标后为 {{alliance.enabled ? Math.min(100, 10 + Number(step.bonus || 0)) : 10}}%</p>
+            </div>
+          </div>
+          <div class="sr-explain">
+            <p>门槛和加佣点数须逐档递增。只取最高达标档，合计不超过 100%。有个人专属新购比例时优先用专属比例，基础比例为 0 的商品不因阶梯加佣。</p>
+            <p>保存后仅影响后续新购。已有佣金和续费比例不变。关闭加佣后，成就徽章仍按门槛展示。</p>
+          </div>
+          <t-button v-if="canAlliance" :loading="tierSaving" @click="saveAlliance">保存阶梯规则</t-button>
+          <p v-else>当前账号仅可查看，修改需要「配置阶梯返佣」权限。</p>
+          <p role="status">{{tierMessage}}</p>
+        </section>
+      </t-tab-panel>
       <t-tab-panel value="catalog" label="选择商品">
         <div class="common-header top" style="gap:12px;justify-content:flex-start;flex-wrap:wrap;margin:16px 0">
           <t-select style="width:210px" v-model="catalogGroup" placeholder="全部分类" clearable @change="loadCatalog(1)">
@@ -215,4 +244,7 @@
     </t-form>
   </t-dialog></com-config>
 </div>
-<script src="/plugins/addon/six_recommend/template/admin/admin.js?v=1.0.0"></script>
+<script src="/plugins/addon/six_recommend/template/assets/channels.js?v=1.2.0"></script>
+<script src="/plugins/addon/six_recommend/template/assets/league.js?v=1.2.0"></script>
+<script src="/plugins/addon/six_recommend/template/assets/campaigns.js?v=1.2.0"></script>
+<script src="/plugins/addon/six_recommend/template/admin/admin.js?v=1.2.0"></script>

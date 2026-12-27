@@ -11,9 +11,17 @@ $register = static function ($method,$path,$name,$class,$action) {
     ]);
 };
 
+$register('get','referral-shop-go/:token/:product','referral',ReferralController::class,'storeProduct')->middleware(Check::class);
+$register('get','referral-shop/:token','referral',ReferralController::class,'storefront')->middleware(Check::class);
+$register('get','referral-channel/:token','referral',ReferralController::class,'channelVisit')->middleware(Check::class);
 $register('get','referral-invite/:code','referral',ReferralController::class,'invite')->middleware(Check::class);
 
 Route::group('console/v1',static function () use ($register) {
+    $register('get','referral-program/channels','referral',ReferralController::class,'channels');
+    $register('post','referral-program/channels','referral',ReferralController::class,'channelsManage');
+    $register('get','referral-program/league','referral',ReferralController::class,'league');
+    $register('get','referral-program/campaigns','referral',ReferralController::class,'campaigns');
+    $register('post','referral-program/campaigns','referral',ReferralController::class,'campaignsManage');
     $register('get','referral-program','referral',ReferralController::class,'overview');
     $register('post','referral-program/join','referral',ReferralController::class,'join');
     $register('post','referral-program/credit','referral',ReferralController::class,'transfer');
@@ -22,6 +30,14 @@ Route::group('console/v1',static function () use ($register) {
 })->middleware([ParamFilter::class,CheckHome::class,RejectRepeatRequest::class]);
 
 Route::group(DIR_ADMIN.'/v1',static function () use ($register) {
+    $register('post','referral-program/alliance','admin',AdminController::class,'saveAlliance');
+    $register('post','referral-program/growth-review','admin',AdminController::class,'growthReview');
+    $register('post','referral-program/growth-paid','admin',AdminController::class,'growthPaid');
+    $register('get','referral-program/channels','admin',AdminController::class,'channels');
+    $register('get','referral-program/league','admin',AdminController::class,'league');
+    $register('post','referral-program/league','admin',AdminController::class,'leagueManage');
+    $register('get','referral-program/campaigns','admin',AdminController::class,'campaigns');
+    $register('post','referral-program/campaigns','admin',AdminController::class,'campaignsManage');
     $register('get','referral-program','admin',AdminController::class,'overview');
     $register('get','referral-program/catalog','admin',AdminController::class,'catalog');
     $register('get','referral-program/promoters','admin',AdminController::class,'promoters');

@@ -5,6 +5,69 @@ use app\admin\model\AuthRuleModel;
 
 class AdminController extends \app\event\controller\PluginAdminBaseController
 {
+    public function saveAlliance()
+    {
+        return $this->withAdmin('saveAlliance',static function () {
+            return \addon\six_recommend\service\Alliance::save(request()->param());
+        });
+    }
+
+    public function channels()
+    {
+        return $this->withAdmin('channels',static function () {
+            return \addon\six_recommend\service\Channels::handle(0,(int)get_admin_id(),['op'=>'list']);
+        });
+    }
+
+    public function league()
+    {
+        return $this->withAdmin('league',static function () {
+            return ['configure'=>self::allowed('leagueManage'),'review'=>self::allowed('growthReview'),'receipt'=>self::allowed('growthPaid')] +
+                \addon\six_recommend\service\League::handle(0,(int)get_admin_id(),['op'=>'list','period'=>request()->param('period',date('Y-m'))]);
+        });
+    }
+
+    public function leagueManage()
+    {
+        return $this->growthAction('leagueManage',['publish']);
+    }
+
+    public function campaigns()
+    {
+        return $this->withAdmin('campaigns',static function () {
+            return ['configure'=>self::allowed('campaignsManage'),'review'=>self::allowed('growthReview'),'receipt'=>self::allowed('growthPaid')] +
+                \addon\six_recommend\service\Campaigns::handle(0,(int)get_admin_id(),['op'=>'list']);
+        });
+    }
+
+    public function campaignsManage()
+    {
+        return $this->growthAction('campaignsManage',['campaign_save']);
+    }
+
+    public function growthReview()
+    {
+        return $this->growthAction('growthReview',['close','campaign_review','lead_review']);
+    }
+
+    public function growthPaid()
+    {
+        return $this->growthAction('growthPaid',['paid','campaign_paid']);
+    }
+
+    private function growthAction(string $action,array $allowed)
+    {
+        return $this->withAdmin($action,static function () use ($allowed) {
+            $input=request()->param();
+            $op=$input['op']??'';
+            if (!in_array($op,$allowed,true)) throw new \DomainException('此入口无权执行该操作');
+            $league=in_array($op,['publish','close','paid'],true);
+            if (!self::allowed($league?'league':'campaigns')) throw new \DomainException('没有对应活动权限');
+            $service=$league ? \addon\six_recommend\service\League::class : \addon\six_recommend\service\Campaigns::class;
+            return $service::handle(0,(int)get_admin_id(),$input);
+        });
+    }
+
     public function overview()
     {
         return $this->withAdmin('overview',static function () {
@@ -27,6 +90,11 @@ class AdminController extends \app\event\controller\PluginAdminBaseController
                 }
             }
             $overview = \addon\six_recommend\service\Accounting::overview($page, $holdPage,$filter);
+            $overview['can_alliance']=self::allowed('saveAlliance');
+            $overview['alliance']=\addon\six_recommend\service\Alliance::policy();
+            $overview['can_channels']=self::allowed('channels');
+            $overview['can_league']=self::allowed('league');
+            $overview['can_campaigns']=self::allowed('campaigns');
             $overview['can_edit'] = self::allowed('saveRule') && self::allowed('saveConfirmation');
             $overview['can_review_renewal'] = self::allowed('reviewRenewal');
             $overview['can_manage_promoters'] = self::allowed('setPromoterRate');

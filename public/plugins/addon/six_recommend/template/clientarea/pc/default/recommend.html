@@ -1,10 +1,20 @@
-<link rel="stylesheet" href="/plugins/addon/six_recommend/template/assets/referral.css?v=1.0.0">
+<link rel="stylesheet" href="/plugins/addon/six_recommend/template/assets/alliance.css?v=1.2.0">
+<link rel="stylesheet" href="/plugins/addon/six_recommend/template/assets/referral.css?v=1.2.0">
+<link rel="stylesheet" href="/plugins/addon/six_recommend/template/assets/channels.css?v=1.2.0">
+<link rel="stylesheet" href="/plugins/addon/six_recommend/template/assets/league.css?v=1.2.0">
+<link rel="stylesheet" href="/plugins/addon/six_recommend/template/assets/campaigns.css?v=1.2.0">
 <section class="referral-program" data-referral="customer" aria-labelledby="referral-title">
   <a class="referral-home-link" href="/home.htm">‹ 返回会员首页</a>
-  <h1 id="referral-title">推介计划</h1>
+  <h1 id="referral-title">推广联盟</h1>
   <p role="status" data-status>正在加载…</p>
   <button type="button" data-join hidden>加入推介计划</button>
   <div data-account hidden>
+    <section class="sr-alliance" data-alliance hidden aria-label="推广成就"></section>
+    <nav class="six-nav" aria-label="推广中心"><button type="button" data-page-link="channels">推广渠道</button><button type="button" data-page-link="league">拉新榜</button><button type="button" data-page-link="campaigns">任务报备</button><button type="button" data-page-link="wallet">邀请佣金</button></nav>
+    <section class="six-channels" data-page-body="channels" hidden></section>
+    <section class="six-league" data-page-body="league" hidden></section>
+    <section class="six-campaigns" data-page-body="campaigns" hidden></section>
+    <section data-page-body="wallet">
     <p data-validity></p>
     <label>我的邀请链接 <input readonly data-link></label>
     <button type="button" data-copy>复制链接</button>
@@ -43,6 +53,11 @@
       <tbody data-rewards></tbody>
     </table></div>
     <div class="referral-pagination"><button type="button" data-prev>上一页</button><span data-page></span><button type="button" data-next>下一页</button></div>
+    </section>
   </div>
 </section>
-<script src="/plugins/addon/six_recommend/template/assets/referral.js?v=1.0.0"></script>
+<script src="/clientarea/template/pc/default/js/common/qrcode.min.js"></script>
+<script src="/plugins/addon/six_recommend/template/assets/channels.js?v=1.2.0"></script>
+<script src="/plugins/addon/six_recommend/template/assets/league.js?v=1.2.0"></script>
+<script src="/plugins/addon/six_recommend/template/assets/campaigns.js?v=1.2.0"></script>
+<script src="/plugins/addon/six_recommend/template/assets/referral.js?v=1.2.0"></script>

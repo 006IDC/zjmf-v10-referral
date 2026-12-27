@@ -1,8 +1,36 @@
 <?php
 
 return [[
-    'title'=>'auth_six_recommend', 'url'=>'', 'description'=>'推介计划', 'parent'=>'',
+    'title'=>'auth_six_recommend', 'url'=>'', 'description'=>'推广联盟', 'parent'=>'',
     'child'=>[
+        [
+            'title'=>'auth_six_recommend_alliance', 'url'=>'', 'description'=>'配置阶梯返佣',
+            'auth_rule'=>['addon\\six_recommend\\controller\\AdminController::saveAlliance'],
+        ],
+        [
+            'title'=>'auth_six_recommend_growth_paid', 'url'=>'', 'description'=>'登记线下活动奖金凭据',
+            'auth_rule'=>['addon\\six_recommend\\controller\\AdminController::growthPaid'],
+        ],
+        [
+            'title'=>'auth_six_recommend_growth_review', 'url'=>'', 'description'=>'审核任务、客户报备及月榜',
+            'auth_rule'=>['addon\\six_recommend\\controller\\AdminController::growthReview'],
+        ],
+        [
+            'title'=>'auth_six_recommend_growth_config', 'url'=>'', 'description'=>'配置任务及月榜奖金',
+            'auth_rule'=>['addon\\six_recommend\\controller\\AdminController::leagueManage','addon\\six_recommend\\controller\\AdminController::campaignsManage'],
+        ],
+        [
+            'title'=>'auth_six_recommend_channels', 'url'=>'', 'description'=>'渠道分析',
+            'auth_rule'=>['addon\\six_recommend\\controller\\AdminController::channels'],
+        ],
+        [
+            'title'=>'auth_six_recommend_league', 'url'=>'', 'description'=>'拉新光荣榜',
+            'auth_rule'=>['addon\\six_recommend\\controller\\AdminController::league'],
+        ],
+        [
+            'title'=>'auth_six_recommend_campaigns', 'url'=>'', 'description'=>'推广任务与报备',
+            'auth_rule'=>['addon\\six_recommend\\controller\\AdminController::campaigns'],
+        ],
         [
             'title'=>'auth_six_recommend_view', 'url'=>'index', 'description'=>'查看推介与佣金',
             'auth_rule'=>['addon\\six_recommend\\controller\\AdminController::overview',

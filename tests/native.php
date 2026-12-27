@@ -16,7 +16,7 @@ if (PHP_SAPI!=='cli' || count($argv)!==4 || !extension_loaded('pdo_mysql')) {
     throw new RuntimeException('Usage: php tests/native.php OFFICIAL_V10_ROOT LOCAL_MYSQL_SOCKET REFERRAL_TEST_DATABASE');
 }
 $official = realpath($argv[1]);
-$socket = realpath($argv[2]);
+$socket = $argv[2];
 $database = $argv[3];
 if (!$official || !is_file($official.'/vendor/autoload.php') || !$socket || filetype($socket)!=='socket'
     || !preg_match('/^(?:referral_test_[a-z0-9_]{4,40}|v10_public_referral_test)$/D',$database)) {
@@ -160,7 +160,7 @@ verified($hooks===['after_client_register','after_host_refund','after_order_crea
 verified(!array_key_exists('exclude_other_owner',Personal::paymentPolicy())
     && !array_key_exists('exclude_discounted',Personal::paymentPolicy()),
     'core payment policy has no external exclusions');
-verified((require WEB_ROOT.'plugins/addon/six_recommend/route.php')===1 && count(Route::getRuleList())===25,'official router registered every endpoint');
+verified((require WEB_ROOT.'plugins/addon/six_recommend/route.php')===1 && count(Route::getRuleList())===41,'official router registered every endpoint');
 
 $app->http->name('home');
 $plugin = new SixRecommend();
@@ -194,16 +194,22 @@ $cookieName = array_key_first($sent);
 verified($sent[$cookieName][2]['httponly'] && $sent[$cookieName][2]['samesite']==='Lax','invitation browser protection');
 $cookie = fixtureRequest([$cookieName=>$sent[$cookieName][0]]);
 Personal::remember($second['identify']);
+$channels=\addon\six_recommend\service\Channels::class;
+$ch=$channels::handle(104,0,['op'=>'create','name'=>'社区推广']);
+$channel=$channels::handle(104,0,[])['channels'][0];
+$channel['token']=basename($channel['url']);
+verified(!$channels::visit('invalid') && $channels::visit($channel['token'])['id']==$ch['id'],'valid channel click captured, invalid token rejected');
+$signedChannel=$cookie->getCookie()['six_recommend_channel'][0];
 $latest = $cookie->getCookie()[$cookieName][0];
 fixtureRequest([$cookieName=>$latest.'0']);
 $plugin->afterClientRegister(['id'=>103]);
 verified(!Db::name(Schema::name('invite'))->where('client_id',103)->count(),'invalid signature does not bind');
-$cookie = fixtureRequest([$cookieName=>$latest]);
+$cookie = fixtureRequest([$cookieName=>$latest,'six_recommend_channel'=>$signedChannel]);
 $plugin->afterClientRegister(['id'=>102]);
 verified((int)Db::name(Schema::name('invite'))->where('client_id',102)->value('promoter_id')===(int)$second['id'],
     'last valid invitation binds the new client');
 $finished = $cookie->getCookie();
-$cutoffName = array_values(array_diff(array_keys($finished),[$cookieName]))[0];
+$cutoffName = array_values(array_diff(array_keys($finished),[$cookieName,'six_recommend_channel']))[0];
 fixtureRequest([$cookieName=>$latest,$cutoffName=>$finished[$cutoffName][0]]);
 $plugin->afterClientRegister(['id'=>103]);
 verified(!Db::name(Schema::name('invite'))->where('client_id',103)->count(),'consumed invitation does not bind another client in the same browser');
@@ -219,6 +225,15 @@ $plugin->orderPaid(['id'=>201]);
 verified(Money::cents(reward(201)['awards_amount']??'0.00')===872
     && Db::name(Schema::name())->where('order_id',201)->count()===1,'payment locks the 10% rate and duplicate notifications stay idempotent');
 
+$channels::handle(104,0,['op'=>'cost','id'=>$ch['id'],'amount'=>'12.51']);
+$summary=$channels::handle(104,0,[])['summary'];
+verified($summary['registrations']===1 && $summary['visits']===1 && $summary['first_orders']===1 && $summary['net']==='87.23' && $summary['commission']==='8.72' && $summary['acquisition_cost']==='12.51','channel click to registration to sale and cost');
+verified(!$channels::handle(101,0,[])['channels'],'channel list scoped to owner');
+require __DIR__.'/growth.php';
+if (getenv('REFERRAL_ALLIANCE_ONLY')==='1') { require __DIR__.'/alliance.php'; exit(0); }
+blocked(function()use($channels,$ch){$channels::handle(101,0,['op'=>'status','id'=>$ch['id'],'active'=>0]);},'cannot change another channel');
+$channels::handle(104,0,['op'=>'status','id'=>$ch['id'],'active'=>0]);
+verified(!$channels::visit($channel['token']),'disabled link no longer records visits');
 orderSample(202,102,'new');
 markPaid(202);
 $plugin->orderPaid(['id'=>202]);
@@ -290,11 +305,14 @@ verified(!reward(209) && Db::name(Schema::name('paid_intent'))->where('order_id'
 
 $refund = ['id'=>1,'order_id'=>201,'client_id'=>102,'host_id'=>70,'refund_type'=>'order','status'=>'Refunded',
     'amount'=>'17.49','refund_credit'=>'17.49','refund_gateway'=>'0.00','create_time'=>time()];
-seed('refund_record',$refund);
+seed('refund_record',['status'=>'Pending']+$refund);
+verified(!\addon\six_recommend\service\League::handle(104,0,[])['mine'],'open refund excludes buyer even after repeat purchases');
+Db::name('refund_record')->where('id',1)->update(['status'=>'Refunded']);
 $plugin->afterOrderRefund(['id'=>201]);
 $plugin->afterOrderRefund(['id'=>201]);
 verified(Money::cents(reward(201)['refund_amount']??'0.00')===1749
     && Money::cents(reward(201)['awards_amount']??'0.00')===697,'partial refund reduces the commission only once');
+verified(\addon\six_recommend\service\League::handle(104,0,[])['mine']['count']===1 && $channels::handle(104,0,[])['summary']['refund']==='17.49','partial refund keeps one distinct first buyer, net reduced');
 Db::name('refund_record')->where('id',1)->update(['refund_credit'=>'0.00']);
 verified(\addon\six_recommend\service\Refunds::refreshOrder(201)===false
     && Money::cents(reward(201)['refund_amount']??'0.00')===1749,
@@ -315,6 +333,7 @@ verified(Money::cents(reward(201)['awards_amount'])===0
     && Money::cents(Db::name(Schema::name('promoter'))->where('id',$second['id'])->value('withdrawable_amount'))===-200
     && Money::cents(Db::name('client')->where('id',104)->value('credit'))===10200,
     'full refund records commission debt without taking unrelated account funds');
+verified(!\addon\six_recommend\service\League::handle(104,0,[])['mine'],'full refund cannot be replaced by repeat purchase');
 verified(reward(201)['status']==='Invalid' && reward(201)['invalid_reason']==='订单已全额退款',
     'full refund closes the commission even after settlement');
 foreach (['Pending','Active'] as $priorStatus) {
@@ -437,6 +456,7 @@ verified($own['total']===7 && $ownOrders===[201,202,203,204,206,207,211]
     'the inviter sees exactly the original, supplemented, and native transaction commissions');
 fixtureRequest([],['_plugin'=>'six_recommend','_controller'=>'referral','_action'=>'overview'],101);
 $customer = new ReferralController($app);
+verified($customer->channels()->getData()['status']===200 && $customer->league()->getData()['status']===200 && $customer->campaigns()->getData()['status']===200,'member controller reads all independent panels');
 verified($customer->overview()->getData()['data']['total']===0,'another inviter cannot read those commission records');
 
 $app->http->name('admin');
@@ -447,6 +467,7 @@ fixtureRequest([],['_plugin'=>'six_recommend','_controller'=>'admin','_action'=>
     'product_id'=>'140','ratio'=>'17','amount'=>'5.00','renew_ratio'=>'8','renew_amount'=>'2.00','settlement'=>'daily',
     'expected_revision'=>$revision],0,1);
 $admin = new AdminController($app);
+verified($admin->channels()->getData()['status']===200 && $admin->league()->getData()['data']['receipt'] && $admin->campaigns()->getData()['data']['review'],'admin controller exposes scoped growth panels');
 verified($admin->saveRule()->getData()['status']===200
     && (int)Db::name(Schema::name('product'))->where('product_id',140)->value('ratio')===17,
     'authorized native admin controller saves the selected product rule');
@@ -454,6 +475,12 @@ fixtureRequest([],[],0,9991);
 $limited = (new ReflectionClass(AdminController::class))->newInstanceWithoutConstructor();
 verified($limited->saveRule()->getData()['status']===404,'administrator without plugin permissions cannot edit commission rules');
 
+verified($limited->growthReview()->getData()['status']===404 && $limited->growthPaid()->getData()['status']===404,'restricted operator cannot review or register growth payouts');
+fixtureRequest([],['op'=>'paid'],0,1);
+verified($limited->leagueManage()->getData()['status']===400 && $limited->growthReview()->getData()['status']===400,'configuration and review endpoints reject payout commands');
+fixtureRequest([],[],0,9991);
+verified($limited->league()->getData()['status']===404 && $limited->channels()->getData()['status']===404 && $limited->campaigns()->getData()['status']===404,'denied administrator cannot inspect channel or activity data');
+verified($limited->saveAlliance()->getData()['status']===404,'tier settings require explicit permission');
 verified($limited->reviewRenewal()->getData()['status']===404,'renewal proof requires separate permission');
 $app->http->name('admin');
 fixtureRequest([],[],0,1);
@@ -644,9 +671,9 @@ foreach ([1,2,3,999] as $requestedPage) {
         && (int)$data['holds'][0]['order_id']===900051-25*($holdPage-1),
         'native admin pending page '.$requestedPage.' is independent from commissions');
 }
-seed('product',['id'=>141,'name'=>'Synthetic featured A','product_group_id'=>1]);
-seed('product',['id'=>142,'name'=>'Synthetic featured B','product_group_id'=>1]);
-$catalog=Catalog::products('Synthetic featured',1,1);
+seed('product',['id'=>141,'name'=>'轻量云服务器 A','product_group_id'=>1]);
+seed('product',['id'=>142,'name'=>'轻量云服务器 B','product_group_id'=>1]);
+$catalog=Catalog::products('轻量云服务器',1,1);
 verified($catalog['total']===2 && count($catalog['products'])===2,'native product group and name search');
 Catalog::addMany([141,142],['ratio'=>0,'amount'=>'0.00','renew_ratio'=>4,'renew_amount'=>'0.00','settlement'=>'once']);
 verified((int)Db::name(Schema::name('product'))->where('product_id',141)->value('ratio')===0,'batch adds zero percent without losing it');
@@ -659,9 +686,16 @@ Catalog::landing(142,'/cart?product_id=142');
 try { Catalog::safePath('//evil.example/path'); throw new RuntimeException('unsafe path accepted'); }
 catch (\InvalidArgumentException $error) {}
 Catalog::setFeatured([142,141]);
+$channels::handle(101,0,['op'=>'create','name'=>'指定商品渠道','product_id'=>142]);
+$special=basename($channels::handle(101,0,[])['channels'][0]['url']);
+verified((int)$channels::visit($special)['product_id']===142,'product channel uses merchant selected landing');
+blocked(function()use($channels){$channels::handle(101,0,['op'=>'create','name'=>'无效地址','landing_path'=>'//example.invalid']);},'member cannot override landing');
+
 verified(array_column(Catalog::featured(),'product_id')===[142,141]
     && Catalog::landingFor(142)==='/cart?product_id=142','featured order and same-site landing');
+require __DIR__.'/storefront.php';
 Db::name('product')->where('id',142)->update(['hidden'=>1]);
+verified(!$channels::visit($special),'channel stops when the target product is hidden');
 verified(Catalog::landingFor(142)===null && array_column(Catalog::featured(),'product_id')===[141],
     'hidden core product drops out of customer suggestions and redirect');
 Db::name('product')->where('id',142)->update(['hidden'=>0]);
@@ -705,10 +739,14 @@ $policy=Personal::saveLinkPolicy(1,'/regist.htm');
 verified($policy['link_days']===1 && Personal::validLink($second['identify']),'existing promoter link remains valid after policy update');
 Db::name(Schema::name('promoter_link'))->where('promoter_id',$promoterId)->update(['issued_at'=>time()-2*86400]);
 verified(!Personal::validLink($second['identify']),'expired promoter link no longer accepts new visits');
+$channels::handle(104,0,['op'=>'status','id'=>$ch['id'],'active'=>1]);
+verified($channels::handle(104,0,[])['channels'][0]['url']==='' && !$channels::visit($channel['token']),'expired invitation hides channel links');
 $expired=Personal::overview(104,1);
 verified($expired['link_expired'] && $expired['link']==='' && $expired['featured']===[], 'expired links are not offered for sharing');
 $renewed=Personal::join(104);
 $fresh=Personal::overview(104,1);
+$rotated=$channels::handle(104,0,[])['channels'][0];
+verified($rotated['url'] && $rotated['url']!==$channel['url'] && !$channels::visit($channel['token']) && $rotated['registrations']===1,'expired channel URLs stay invalid after reissue while counts survive');
 verified((int)$renewed['id']===$promoterId && $renewed['identify']!==$second['identify']
     && Personal::validLink($renewed['identify']) && !Personal::validLink($second['identify'])
     && Personal::join(104)['identify']===$renewed['identify'] && !$fresh['link_expired'],

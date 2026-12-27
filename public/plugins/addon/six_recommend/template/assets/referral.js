@@ -92,6 +92,46 @@
       }
     }
 
+    function showAlliance(data) {
+      const box=select('alliance');
+      const progress=data.alliance;
+      if (!box || !progress || !Array.isArray(progress.tiers)) return;
+      box.replaceChildren();
+      box.hidden=false;
+      const make=(el,tag,cls,value)=>{
+        const node=document.createElement(tag);
+        if(cls)node.className=cls;
+        if(value!==undefined)node.textContent=value;
+        el.appendChild(node);
+        return node;
+      };
+      const titles=['联盟成员','新锐推广员','进阶推广员','金牌推广员'];
+      const left=make(box,'div');
+      make(left,'div','sr-topline','我的推广成就 · 已确认首购 '+progress.buyers+' 人');
+      make(left,'strong','sr-title',titles[progress.level]);
+      const amounts=make(left,'div','sr-balance');
+      for(const [label,value] of [['可用佣金',data.available],['待确认佣金',data.pending]]) {
+        make(make(amounts,'div','',label),'b','',value);
+      }
+      const right=make(box,'div');
+      const medals=make(right,'div','sr-ranks');
+      progress.tiers.forEach((step,i)=>{
+        const earned=progress.level>i;
+        const badge=make(medals,'div','sr-medal'+(earned?' earned':''));
+        make(badge,'em','',earned?'★':'☆');
+        make(badge,'b','',titles[i+1]);
+        make(badge,'div','',step.buyers+' 人');
+        make(badge,'div','',progress.enabled&&!progress.fixed?'加 '+step.bonus+' 个点':earned?'已获得':'待解锁');
+      });
+      const next=progress.tiers[progress.level];
+      const track=make(right,'div','sr-track');
+      make(track,'i').style.width=(next?Math.min(100,progress.buyers*100/next.buyers):100)+'%';
+      const goal=next?'再有 '+(next.buyers-progress.buyers)+' 位新客首购确认即可升档。':'已达到最高档。';
+      const detail=progress.fixed?'新购按个人专属比例结算。':!progress.enabled?'当前仅展示成就，未开启阶梯加佣。':
+        (progress.bonus?'新购加 '+progress.bonus+' 个百分点。':'新购按商品基础比例结算。')+'零比例不加佣，最高 100%，续费不变。';
+      make(right,'div','sr-detail',goal+detail);
+    }
+
     async function load() {
       const version = ++loadVersion;
       let data;
@@ -117,6 +157,16 @@
         select('join').textContent = data.link_expired ? '重新生成邀请链接' : '加入推介计划';
         select('account').hidden = !data.joined;
         if (!data.joined) return;
+        if(data.alliance)showAlliance(data);
+        if (typeof window!=='undefined' && window.SixWorkspace) {
+          if (root.dataset.expired==='true' && !data.link_expired) {
+            const panel=root.querySelector('.six-channels');
+            panel.replaceChildren();delete panel.dataset.ready;
+            if (!panel.hidden) window.SixPanel('channels',panel,false);
+          }
+          root.dataset.expired=String(!!data.link_expired);
+          window.SixWorkspace(root);
+        }
         const withdrawal=select('withdraw-section');
         if(withdrawal) {
           withdrawal.hidden=false;

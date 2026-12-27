@@ -77,6 +77,9 @@ namespace think\facade {
 }
 namespace {
     use think\facade\Db;
+    require __DIR__ . '/../public/plugins/addon/six_recommend/service/Channels.php';
+    require __DIR__ . '/../public/plugins/addon/six_recommend/service/League.php';
+    require __DIR__ . '/../public/plugins/addon/six_recommend/service/Campaigns.php';
     function config($key) { return 'test_'; }
     require __DIR__ . '/../public/plugins/addon/six_recommend/service/Schema.php';
     require __DIR__ . '/../public/plugins/addon/six_recommend/service/Personal.php';

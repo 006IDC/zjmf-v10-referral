@@ -1,0 +1,16 @@
+.six-campaigns { color:#243047; font:14px/1.55 system-ui,sans-serif; }
+.six-campaigns section { margin:0 0 22px; padding:18px; border:1px solid #e2e8f0; border-radius:12px; background:#fff; }
+.six-campaigns h3 { margin:0 0 14px; font-size:19px; }
+.six-campaigns h4 { margin:0 0 7px; font-size:16px; }
+.six-campaigns p { margin:6px 0; overflow-wrap:anywhere; }
+.six-campaigns .six-campaigns-card { padding:14px; margin:10px 0; border:1px solid #e2e8f0; border-radius:9px; }
+.six-campaigns .six-campaigns-alert { color:#9a3412; background:#fff7ed; padding:8px 10px; border-radius:6px; }
+.six-campaigns .six-campaigns-notice { min-height:24px; color:#9a3412; }
+.six-campaigns .six-campaigns-form { display:flex; flex-wrap:wrap; align-items:end; gap:10px; margin:12px 0; }
+.six-campaigns label { display:flex; flex-direction:column; gap:4px; min-width:150px; flex:1 1 180px; }
+.six-campaigns input,.six-campaigns select,.six-campaigns textarea { box-sizing:border-box; width:100%; min-height:36px; padding:7px 9px; border:1px solid #cbd5e1; border-radius:6px; font:inherit; }
+.six-campaigns textarea { min-height:60px; }
+.six-campaigns button { margin:3px 5px 3px 0; padding:8px 12px; border:0; border-radius:6px; background:#2158c7; color:#fff; cursor:pointer; }
+.six-campaigns button:hover { background:#1744a0; }
+
+.six-campaigns summary { cursor:pointer; color:#2158c7; margin-top:8px; }
