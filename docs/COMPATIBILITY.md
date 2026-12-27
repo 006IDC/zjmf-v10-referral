@@ -10,7 +10,7 @@
 
 仅识别写入 V10 标准订单、服务期和退款记录的业务。缺少实际履约或缺少付款依据的续费单不会自动发佣。详见[安装说明](INSTALLATION.md)。
 
-安装目录为 `public/plugins/addon/six_recommend/`。无需安装离线升级工具。请先在测试站验证本机 PHP 扩展、模板和第三方服务配置。
+安装目录为 `public/plugins/addon/six_recommend/`。已安装的站点请参阅[智简魔方后台升级说明](INSTALLATION.md#已安装的站点如何升级)。请先在测试站验证本机 PHP 扩展、模板和第三方服务配置。
 
 ## 默认主题的手机显示
 
