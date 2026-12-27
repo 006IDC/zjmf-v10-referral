@@ -6,8 +6,8 @@ use think\facade\Db;
 class SixRecommend extends \app\common\lib\Plugin
 {
     public $info = [
-        'name'=>'SixRecommend', 'title'=>'V10 推介计划插件', 'description'=>'邀请、商品返佣与原生退款核对',
-        'author'=>'006IDC', 'version'=>'1.0.0',
+        'name'=>'SixRecommend', 'title'=>'零零陆推广联盟', 'description'=>'邀请返佣、阶梯加佣、专属推荐页、推广成就、月榜和任务',
+        'author'=>'006IDC', 'version'=>'1.2.0',
     ];
 
     public function install()

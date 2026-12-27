@@ -4,6 +4,38 @@ namespace addon\six_recommend\controller\clientarea;
 
 class ReferralController extends \app\event\controller\PluginBaseController
 {
+    public function storefront()
+    {
+        $page=\addon\six_recommend\service\Storefront::page((string)$this->request->route('token'));
+        return response($page??'该推荐页暂不可用',$page?200:404,[
+            'Cache-Control'=>'private, no-store','Referrer-Policy'=>'no-referrer',
+            'Content-Security-Policy'=>"default-src 'none'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'",
+        ]);
+    }
+
+    public function storeProduct()
+    {
+        $id=filter_var($this->request->route('product'),FILTER_VALIDATE_INT);
+        $path=$id ? \addon\six_recommend\service\Storefront::go((string)$this->request->route('token'),$id) : null;
+        if (!$path) return response('该推荐商品暂不可用',404,['Cache-Control'=>'no-store']);
+        return redirect($path,302)->header(['Cache-Control'=>'no-store','Referrer-Policy'=>'no-referrer']);
+    }
+
+    public function channelVisit()
+    {
+        $service = \addon\six_recommend\service\Channels::class;
+        try {
+            $channel=$service::visit((string)$this->request->route('token'));
+            if (!$channel) return redirect('/regist.htm',302);
+            $path=$channel['landing_path'] ?: \addon\six_recommend\service\Catalog::landingFor((int)$channel['product_id']);
+            if (!$path) $path=\addon\six_recommend\service\Personal::setting('default_landing_path') ?: '/regist.htm';
+            return redirect(\addon\six_recommend\service\Catalog::safePath($path),302);
+        } catch (\Throwable $error) {
+            error_log('[SixRecommend] Channel unavailable');
+            return redirect('/regist.htm',302);
+        }
+    }
+
     public function invite()
     {
         $code=(string)$this->request->route('code');
@@ -15,6 +47,51 @@ class ReferralController extends \app\event\controller\PluginBaseController
         try { $default=\addon\six_recommend\service\Catalog::safePath((string)$default); }
         catch (\InvalidArgumentException $error) { $default='/regist.htm'; }
         return redirect($landing ?: $default,302);
+    }
+
+    public function channels()
+    {
+        return $this->withClient(static function (int $clientId) {
+            if (!\think\facade\Db::name(\addon\six_recommend\service\Schema::name('promoter'))->where('client_id',$clientId)->count())
+                throw new \DomainException('请先加入推广联盟');
+            return \addon\six_recommend\service\Channels::handle($clientId,0,['op'=>'list']);
+        });
+    }
+
+    public function channelsManage()
+    {
+        return $this->withClient(static function (int $clientId) {
+            if (!\think\facade\Db::name(\addon\six_recommend\service\Schema::name('promoter'))->where('client_id',$clientId)->count())
+                throw new \DomainException('请先加入推广联盟');
+            return \addon\six_recommend\service\Channels::handle($clientId,0,request()->param());
+        });
+    }
+
+    public function league()
+    {
+        return $this->withClient(static function (int $clientId) {
+            if (!\think\facade\Db::name(\addon\six_recommend\service\Schema::name('promoter'))->where('client_id',$clientId)->count())
+                throw new \DomainException('请先加入推广联盟');
+            return \addon\six_recommend\service\League::handle($clientId,0,['op'=>'list','period'=>request()->param('period',date('Y-m'))]);
+        });
+    }
+
+    public function campaigns()
+    {
+        return $this->withClient(static function (int $clientId) {
+            if (!\think\facade\Db::name(\addon\six_recommend\service\Schema::name('promoter'))->where('client_id',$clientId)->count())
+                throw new \DomainException('请先加入推广联盟');
+            return \addon\six_recommend\service\Campaigns::handle($clientId,0,['op'=>'list']);
+        });
+    }
+
+    public function campaignsManage()
+    {
+        return $this->withClient(static function (int $clientId) {
+            if (!\think\facade\Db::name(\addon\six_recommend\service\Schema::name('promoter'))->where('client_id',$clientId)->count())
+                throw new \DomainException('请先加入推广联盟');
+            return \addon\six_recommend\service\Campaigns::handle($clientId,0,request()->param());
+        });
     }
 
     public function overview()

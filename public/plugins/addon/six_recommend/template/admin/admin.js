@@ -18,7 +18,8 @@
       components: { comConfig, comPagination },
       data() {
         return {
-          tab: 'catalog', loading: false, saving: false, canEdit: false, canReviewRenewal: false, renewalVisible: false, renewal: {},
+          alliance:null, canAlliance:false, tierDirty:false, tierSaving:false, tierMessage:'',
+          tab: 'catalog', can_channels:false,can_league:false,can_campaigns:false, loading: false, saving: false, canEdit: false, canReviewRenewal: false, renewalVisible: false, renewal: {},
           rules: [], rewards: [], holds: [], page: 1, holdPage: 1,
           promoters: [], promoterPage:1,promoterTotal:0,promoterKeyword:'',promoterLoading:false,
           invitedVisible:false,invitedRows:[],invitedPage:1,invitedTotal:0,invitedLoading:false,invitedPromoter:0,
@@ -50,7 +51,11 @@
       methods: {
         statusLabel(value) { return labels[value] || value; },
         reasonLabel(value) { return reasons[value] || value; },
-        changeTab(value) { if(value==='catalog')this.loadCatalog(1); if(value==='promoters')this.loadPromoters(1); if(value==='withdrawals')this.loadWithdrawals(1); },
+        changeTab(value) {
+          if (['channels','league','campaigns'].includes(value) && this['can_'+value]) {
+            this.$nextTick(()=>window.SixPanel(value,document.getElementById('six-panel-'+value),true));
+          }
+          if(value==='catalog')this.loadCatalog(1); if(value==='promoters')this.loadPromoters(1); if(value==='withdrawals')this.loadWithdrawals(1); },
         withdrawStatusLabel(value) { return ({Pending:'待审核',Approved:'已批准',Rejected:'已拒绝',Paid:'已记录打款'})[value]||value; },
         async loadWithdrawals(page=1) {
           this.withdrawLoading=true;
@@ -67,6 +72,18 @@
           const values=this.withdrawAction==='paid'?{id:this.withdrawTarget.id,payout_reference:this.withdrawReference.trim()}
             :{id:this.withdrawTarget.id,decision:this.withdrawAction,reason:this.withdrawReason.trim()};
           if(await this.save(action,values,'withdrawVisible'))await this.loadWithdrawals(this.withdrawPage);
+        },
+        async saveAlliance() {
+          if(!this.canAlliance || this.tierSaving)return;
+          this.tierSaving=true;
+          this.tierMessage='';
+          try {
+            const state=await this.request('/alliance',{...this.alliance,enabled:this.alliance.enabled?1:0});
+            this.alliance=state;
+            this.tierDirty=false;
+            this.tierMessage='规则已保存，后续新购按新规则计算。';
+          } catch(e) { this.tierMessage=e.message || '未能保存，请刷新核对'; }
+          finally { this.tierSaving=false; }
         },
         savePolicy({e}) {
           if(e)e.preventDefault();
@@ -212,6 +229,11 @@
             this.canReviewRenewal = !!data.can_review_renewal;
             this.canManagePromoters = !!data.can_manage_promoters;
             this.canManageWithdrawals = !!data.can_manage_withdrawals;
+            this.canAlliance=!!data.can_alliance;
+            if (!this.tierDirty && !this.tierSaving) this.alliance=data.alliance || null;
+            this.can_channels=!!data.can_channels;
+            this.can_league=!!data.can_league;
+            this.can_campaigns=!!data.can_campaigns;
             if(!this.policyDirty)this.financialPolicy={binding_mode:data.binding_mode||'register',join_bonus_enabled:Number(data.join_bonus_enabled)===1,join_bonus_amount:data.join_bonus_amount||'0.00',withdraw_enabled:Number(data.withdraw_enabled)===1,withdraw_min:data.withdraw_min||'0.00',withdraw_fee:data.withdraw_fee||'0.00',withdraw_fee_mode:data.withdraw_fee_mode||'percent'};
             if(!this.linkPolicyDirty) {
               this.linkDays=Number(data.link_days||0);

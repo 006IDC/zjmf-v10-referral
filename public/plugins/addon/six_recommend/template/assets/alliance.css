@@ -1,0 +1,26 @@
+.referral-program .sr-alliance{box-sizing:border-box;margin:16px 0 20px;background:linear-gradient(112deg,#102d52,#164887 76%,#195592);color:#fff;padding:24px 26px;border-radius:14px;display:grid;grid-template-columns:1fr 1.1fr;gap:22px;align-items:center}
+.sr-alliance .sr-topline{font-size:13px;color:#cadff9;margin-bottom:6px}
+.sr-alliance .sr-title{display:block;color:white;font-size:24px;font-weight:700;line-height:1.4;margin-bottom:6px}
+.sr-alliance .sr-balance{font-size:14px;color:white;display:flex;gap:10px 24px;flex-wrap:wrap}
+.sr-alliance .sr-balance b{display:block;font-size:22px;word-break:break-all}
+.sr-alliance .sr-ranks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.sr-alliance .sr-medal{text-align:center;padding:14px 3px;background:#ffffff0a;border:1px solid #ffffff30;border-radius:10px;font-size:12px;color:#c3d5ef}
+.sr-alliance .sr-medal.earned{background:linear-gradient(155deg,#fff3cf,#f5d48a);border-color:#ffe2a3;color:#613f0c}
+.sr-alliance .sr-medal b{display:block;font-size:15px;color:inherit;margin:3px 0}
+.sr-alliance .sr-medal em{display:block;color:inherit;font-size:20px;line-height:1.25;font-style:normal}
+.sr-alliance .sr-detail{margin-top:9px;color:#e1efff;font-size:13px;line-height:1.6}
+.sr-alliance .sr-track{height:5px;background:#ffffff33;border-radius:10px;margin-top:15px;overflow:hidden}
+.sr-alliance .sr-track i{display:block;height:100%;background:#ffda8c;border-radius:inherit}
+.six-recommend .sr-rules{max-width:980px;padding:24px 0;color:#1a3350}
+.six-recommend .sr-rules h2{font-size:20px;margin:0 0 8px}
+.six-recommend .sr-rules p{font-size:14px;line-height:1.8;color:#4a607a;margin:8px 0}
+.sr-rules .sr-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:20px 0}
+.sr-rules .sr-step{padding:20px;border:1px solid #dce5f3;background:#f6f9ff;border-radius:10px}
+.sr-rules .sr-step h3{font-size:17px;line-height:1.6;color:#1b4c8e;margin:0 0 12px}
+.sr-rules .sr-step label{display:block;margin:10px 0}
+.sr-rules .sr-step input{border:1px solid #c4d2e5;background:white;border-radius:5px;display:block;box-sizing:border-box;width:100%;font-size:16px;padding:9px;color:#183653;margin-top:6px}
+.sr-rules .sr-toggle{display:flex;align-items:center;gap:8px;font-size:15px;margin:16px 0}
+.sr-rules .sr-toggle input{width:17px;height:17px}
+.sr-rules .sr-explain{border-left:3px solid #d2a44a;background:#fffbef;padding:10px 14px;margin:16px 0}
+@media(max-width:790px){.referral-program .sr-alliance{grid-template-columns:minmax(0,1fr);padding:18px;gap:16px}.sr-rules .sr-steps{grid-template-columns:1fr}}
+@media(max-width:420px){.referral-program .sr-alliance{padding:14px}.sr-alliance .sr-title{font-size:20px}.sr-alliance .sr-ranks{gap:5px}.sr-alliance .sr-medal b{font-size:13px}.sr-alliance .sr-medal{padding:10px 1px}.sr-alliance .sr-balance b{font-size:19px}}

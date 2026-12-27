@@ -82,6 +82,7 @@ final class Schema
                 request_key char(32) NOT NULL COMMENT \'请求去重标识\', amount decimal(18,2) NOT NULL COMMENT \'转入余额金额\', create_time int unsigned NOT NULL COMMENT \'创建时间\',
                 UNIQUE KEY transfer_unique(client_id,request_key)',
         ];
+        $tables += Channels::tables() + Campaigns::tables() + League::tables();
         foreach ($tables as $suffix => $columns) {
             Db::execute('CREATE TABLE IF NOT EXISTS '.self::table($suffix).' ('.$columns.') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
         }

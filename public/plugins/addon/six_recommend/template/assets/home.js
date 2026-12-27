@@ -24,11 +24,11 @@
     };
     const card = node('section');
     card.dataset.sixHome = '';
-    card.setAttribute('aria-label', '推介计划');
+    card.setAttribute('aria-label', '推广联盟');
     const header = node('div', undefined, 'six-home-head');
-    const details = node('a', '推介中心 ›');
+    const details = node('a', '推广中心 ›');
     details.href = '/plugin/' + id + '/recommend.htm';
-    header.append(node('h2', '推介计划'), details);
+    header.append(node('h2', '推广联盟'), details);
     const body = node('div');
     const message = node('p', '', 'six-home-message');
     message.setAttribute('role', 'status');

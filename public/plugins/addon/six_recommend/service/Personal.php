@@ -69,6 +69,10 @@ final class Personal
             if (!self::validLink((string)$row['identify'])) {
                 $row['identify'] = bin2hex(random_bytes(16));
                 $promoters()->update(['identify'=>$row['identify']]);
+                // Rotate derived links as well. Keep their ids so past performance is retained.
+                foreach (Db::name(Schema::name('channel'))->where('promoter_id',$row['id'])->lock(true)->column('id') as $channel) {
+                    Db::name(Schema::name('channel'))->where('id',$channel)->update(['token'=>bin2hex(random_bytes(16))]);
+                }
                 Db::name(Schema::name('promoter_link'))->where('promoter_id',$row['id'])->update(['issued_at'=>time()]);
             }
             return $row;
@@ -91,6 +95,7 @@ final class Personal
         if (get_client_id(false)>0) return;
         if (self::validLink($code)) {
             RegistrationOrigin::remember($code);
+            if (request()->cookie('six_recommend_channel')) Channels::clearOrigin();
         }
     }
 
@@ -131,6 +136,11 @@ final class Personal
                 $table=self::setting('binding_mode')==='first_paid' ? 'invite_candidate' : 'invite';
                 Db::execute('INSERT IGNORE INTO '.Schema::table($table).' (client_id,promoter_id,registered_at) VALUES (?,?,?)',
                     [$id,$owner['id'],$client['create_time']]);
+                if (request()->cookie('six_recommend_channel') &&
+                    (int)Db::name(Schema::name($table))->where('client_id',$id)->value('promoter_id')===(int)$owner['id']) {
+                    try { Channels::registered($id); }
+                    catch (\Throwable $ignored) { error_log('[SixRecommend] Channel attribution unavailable'); }
+                }
             });
         } finally {
             RegistrationOrigin::finish();
@@ -293,5 +303,8 @@ final class Personal
             'withdraw_min'=>self::setting('withdraw_min'), 'withdraw_fee'=>self::setting('withdraw_fee'),
             'withdraw_fee_mode'=>self::setting('withdraw_fee_mode'),
             'invited'=>$invited,'buyer_count'=>$buyerCount,
+            'alliance'=>Alliance::progress((int)$promoter['id'])+[
+                'fixed'=>Db::name(Schema::name('promoter_rate'))->where('promoter_id',$promoter['id'])->value('new_ratio')!==null,
+            ],
             'rewards'=>$items,'page'=>$page,'page_size'=>$size,'total'=>$rewards()->count()];    }
 }

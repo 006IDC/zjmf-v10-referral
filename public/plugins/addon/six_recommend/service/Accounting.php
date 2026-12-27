@@ -639,6 +639,8 @@ final class Accounting
                     $override=$special ? $special[$rateField] : null;
                     $ratio=$override===null ? $baseRatio : (int)$override;
                     if ($ratio<=0) continue;
+                    $tier=($type==='new' && $override===null) ? Alliance::payment((int)$promoter['id'],$baseRatio) : null;
+                    if ($tier) $ratio+=$tier['added'];
                     // The effective rate is frozen into the payment-time snapshot.
                     $product[$productField]=$ratio;
                     $amount = Money::fromCents($group['amount']);
@@ -660,6 +662,10 @@ final class Accounting
                         'installments'=>$daily,'freeze_days'=>$freezeDays,
                         'settlement'=>$mode,'settlement_source'=>'product_rule',
                         'rate_source'=>$override===null?'product_rule':'promoter_override','product_base_ratio'=>$baseRatio];
+                    if ($tier) {
+                        $snapshot['alliance']=$tier;
+                        $snapshot['rate_source']='alliance_tier';
+                    }
                     $prepared[]=['reward'=>[
                         'client_id'=>$group['client_id'],'product_id'=>$group['product_id'],'buy_amount'=>$amount,
                         'ratio'=>$ratio,'awards_amount'=>$awardText,'original_awards_amount'=>$awardText,
