@@ -4,7 +4,7 @@
 
 客户分享邀请链接，好友注册并购买指定商品后，推荐人可获得佣金。已确认的佣金可转入账户余额；站点开放后也可申请线下佣金提现。
 
-[下载 six_recommend-1.2.0.zip](https://github.com/006IDC/zjmf-v10-referral/releases/download/v1.2.0/six_recommend-1.2.0.zip) · [下载校验文件](https://github.com/006IDC/zjmf-v10-referral/releases/download/v1.2.0/SHA256SUMS.txt) · [适用环境](COMPATIBILITY.md)
+[下载 six_recommend-1.2.0.zip](https://github.com/006IDC/zjmf-v10-referral/releases/download/v1.2.0-r2/six_recommend-1.2.0.zip) · [下载校验文件](https://github.com/006IDC/zjmf-v10-referral/releases/download/v1.2.0-r2/SHA256SUMS.txt) · [适用环境](COMPATIBILITY.md)
 
 ## 已安装的站点如何升级
 
