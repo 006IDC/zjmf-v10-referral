@@ -46,6 +46,7 @@ final class League
         $terms=Schema::table('installment');
         $effective=$confirmed ? " AND (r.status='Active' OR (r.installment_enabled=1 AND EXISTS
             (SELECT 1 FROM $terms t WHERE t.recommend_id=r.id AND t.status='Active' AND t.net_cents>0)))" : '';
+        // MySQL 5.7 resolves the outer order alias in the correlated WHERE, outside the inner JOIN.
         return Db::query("SELECT p.id AS promoter_id,p.client_id, COUNT(DISTINCT o.client_id) AS buyers,
                     MAX(o.pay_time) AS reached
             FROM $order o JOIN $invite i ON i.client_id=o.client_id AND i.registered_at<=o.pay_time
@@ -61,8 +62,8 @@ final class League
                 AND r.promoter_id=p.id AND r.type='new' AND r.status IN ('Pending','Active')
                 $effective AND r.frozen=0 AND r.buy_amount>r.refund_amount AND r.awards_amount>0)
               AND NOT EXISTS (SELECT 1 FROM $parts part JOIN $reward rr ON rr.id=part.recommend_id
-                JOIN $refund hf ON hf.host_id=part.host_id AND hf.refund_type='addon' AND hf.create_time>=o.pay_time
-                WHERE rr.order_id=o.id AND part.host_id>0 AND hf.status NOT IN ('Reject','Cancelled','Refunded'))
+                JOIN $refund hf ON hf.host_id=part.host_id AND hf.refund_type='addon'
+                WHERE rr.order_id=o.id AND hf.create_time>=o.pay_time AND part.host_id>0 AND hf.status NOT IN ('Reject','Cancelled','Refunded'))
               AND NOT EXISTS (SELECT 1 FROM $refund f WHERE f.order_id=o.id AND f.refund_type<>'addon'
                 AND (f.status NOT IN ('Refunded','Cancelled','Reject') OR
                    (f.status='Refunded' AND (f.amount<=0 OR f.refund_credit+f.refund_gateway<>f.amount))))

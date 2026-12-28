@@ -51,7 +51,7 @@ final class Storefront
             $cards .= '<article class="sr-shop-card"><span class="sr-shop-kicker">精选产品</span><h2>'.self::escape($product['name']).'</h2><a href="'.self::escape($href).'">查看产品 <span aria-hidden="true">↗</span></a></article>';
         }
         if ($cards === '') $cards = '<p class="sr-shop-empty">当前暂无可推荐的商品，请稍后再来。</p>';
-        return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>'.$title.'</title><link rel="stylesheet" href="/plugins/addon/six_recommend/template/assets/storefront.css?v=1.2.0"></head><body><main class="sr-shop"><header class="sr-shop-hero"><p class="sr-shop-label">精选 · 云产品</p><h1>'.$title.'</h1><p>挑选适合自己的产品，点击卡片查看详情与购买方式。</p></header><section class="sr-shop-grid" aria-label="推荐商品">'.$cards.'</section><footer>商品详情与价格以站内实际页面为准。</footer></main></body></html>';
+        return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>'.$title.'</title><link rel="stylesheet" href="/plugins/addon/six_recommend/template/assets/storefront.css?v=1.2.1"></head><body><main class="sr-shop"><header class="sr-shop-hero"><p class="sr-shop-label">精选 · 云产品</p><h1>'.$title.'</h1><p>挑选适合自己的产品，点击卡片查看详情与购买方式。</p></header><section class="sr-shop-grid" aria-label="推荐商品">'.$cards.'</section><footer>商品详情与价格以站内实际页面为准。</footer></main></body></html>';
     }
 
     public static function go(string $token, int $productId): ?string

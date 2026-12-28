@@ -4,7 +4,7 @@
 
 客户分享邀请链接，好友注册并购买指定商品后，推荐人可按规则获得佣金。新购和续费可分别设比例，确认后可转入余额。商家开启线下提现后也可申请提现。支持核对退款，全额退款后相应待确认佣金失效。
 
-**[下载 GitHub 安装包 1.2.0-r2（ZIP）](https://github.com/006IDC/zjmf-v10-referral/releases/download/v1.2.0-r2/six_recommend-1.2.0.zip)** · [安装说明](docs/INSTALLATION.md) · [提交问题](https://github.com/006IDC/zjmf-v10-referral/issues/new) · [官网](https://www.006idc.cn/)
+**[下载 GitHub 安装包 1.2.1（ZIP）](https://github.com/006IDC/zjmf-v10-referral/releases/download/v1.2.1/six_recommend-1.2.1.zip)** · [安装说明](docs/INSTALLATION.md) · [提交问题](https://github.com/006IDC/zjmf-v10-referral/issues/new) · [官网](https://www.006idc.cn/)
 
 本包适用于智简魔方 V10 10.7.5 默认会员模板全新安装。已有同名插件请勿直接覆盖。
 
@@ -12,7 +12,7 @@
 
 请先停用官方推介计划。同一订单可同时产生推介佣金和销售提成，配置前请核算两项支出。
 
-1. 下载并解压 `six_recommend-1.2.0.zip`。不要把源码 ZIP 当成安装包。
+1. 下载并解压 `six_recommend-1.2.1.zip`。不要把源码 ZIP 当成安装包。
 2. 找到解压后的 `addon/six_recommend`，只把 **`six_recommend` 这个文件夹** 上传到V10 网站根目录下的 `public/plugins/addon/` 下。
 3. 打开 V10 后台的「应用列表」，找到「零零陆推广联盟」，点击「安装」，再确认已启用。
 

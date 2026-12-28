@@ -1,11 +1,11 @@
 {
-  "version": "v1.2.0",
-  "installer": "six_recommend-1.2.0.zip",
+  "version": "v1.2.1",
+  "installer": "six_recommend-1.2.1.zip",
   "prerelease": false,
   "runtime_members": 44,
   "install_directory": "public/plugins/addon/six_recommend",
   "extract_to": "public/plugins/",
   "checksum_file": "SHA256SUMS.txt",
-  "archive_time_utc": "2026-12-22T12:50:00Z",
-  "release_tag": "v1.2.0-r2"
+  "archive_time_utc": "2026-12-28T07:56:00Z",
+  "release_tag": "v1.2.1"
 }

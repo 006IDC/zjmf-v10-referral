@@ -1,10 +1,10 @@
-# 推广联盟 1.2.0 安装与使用
+# 推广联盟 1.2.1 安装与使用
 
 会员邀请好友注册，新购和续费按商品规则返佣。商家可在「阶梯返佣」开启按累计有效新客人数加佣。会员在「推广渠道」分享专属推荐页、下载海报、核对渠道效果。在「拉新榜」查看月度排名及前三名奖金。「任务报备」支持推广活动、线下奖励和意向客户保护。原有邀请、转余额及提现在「邀请佣金」。[查看新功能与核榜规则](RELEASE-1.2.0.md)。
 
 客户分享邀请链接，好友注册并购买指定商品后，推荐人可获得佣金。已确认的佣金可转入账户余额；站点开放后也可申请线下佣金提现。
 
-[下载 six_recommend-1.2.0.zip](https://github.com/006IDC/zjmf-v10-referral/releases/download/v1.2.0-r2/six_recommend-1.2.0.zip) · [下载校验文件](https://github.com/006IDC/zjmf-v10-referral/releases/download/v1.2.0-r2/SHA256SUMS.txt) · [适用环境](COMPATIBILITY.md)
+[下载 six_recommend-1.2.1.zip](https://github.com/006IDC/zjmf-v10-referral/releases/download/v1.2.1/six_recommend-1.2.1.zip) · [下载校验文件](https://github.com/006IDC/zjmf-v10-referral/releases/download/v1.2.1/SHA256SUMS.txt) · [适用环境](COMPATIBILITY.md)
 
 ## 已安装的站点如何升级
 
