@@ -7,7 +7,7 @@ class SixRecommend extends \app\common\lib\Plugin
 {
     public $info = [
         'name'=>'SixRecommend', 'title'=>'零零陆推广联盟', 'description'=>'邀请返佣、阶梯加佣、专属推荐页、推广成就、月榜和任务',
-        'author'=>'006IDC', 'version'=>'1.2.0',
+        'author'=>'006IDC', 'version'=>'1.2.1',
     ];
 
     public function install()
